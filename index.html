@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#050805">
+  <title>ARCHIVE TERMINAL</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="crt-shell">
+    <div class="crt-screen">
+      <div class="screen-noise" aria-hidden="true"></div>
+      <header class="topline">
+        <span>ARCHIVE TERMINAL / REV. 03</span>
+        <span id="system-status">NO CARRIER</span>
+      </header>
+
+      <section id="login-screen" class="login-screen">
+        <pre class="boot-mark">  _______  _______  _______  _______
+ |   _   ||   _   ||   _   ||   _   |
+ |_______||_______||_______||_______|
+       ARCHIVE ACCESS TERMINAL</pre>
+        <p class="muted">//// IDENTITY CHECK REQUIRED ////</p>
+        <label for="access-key">ENTER ACCESS KEY:</label>
+        <div class="login-row">
+          <span>&gt;</span>
+          <input id="access-key" type="password" autocomplete="off" spellcheck="false" autofocus>
+          <button id="login-button">CONNECT</button>
+        </div>
+        <p id="login-error" class="error" role="status"></p>
+        <p class="muted tiny">USE THE KEY YOU WERE GIVEN. DO NOT SHARE IT.</p>
+      </section>
+
+      <section id="terminal-screen" class="terminal-screen hidden">
+        <div id="output" aria-live="polite"></div>
+        <form id="command-form" class="command-line">
+          <label id="prompt" for="command-input">GUEST@ARCHIVE:\&gt;</label>
+          <input id="command-input" type="text" autocomplete="off" spellcheck="false" aria-label="Terminal command">
+        </form>
+      </section>
+
+      <section id="forum-screen" class="forum-screen hidden">
+        <div class="forum-heading">
+          <div>
+            <div class="muted">//// PUBLIC MESSAGE BOARD ////</div>
+            <div>LOCAL THREADS / ARCHIVE COMMUNITY</div>
+          </div>
+          <button id="forum-close" class="small-button">[ BACK ]</button>
+        </div>
+        <div id="forum-messages" class="forum-messages" aria-live="polite"></div>
+        <div class="forum-compose">
+          <label class="muted" for="forum-nickname">SIGNATURE</label>
+          <input id="forum-nickname" maxlength="24" value="Visitor" autocomplete="off">
+          <label class="muted" for="forum-persona">POST AS</label>
+          <select id="forum-persona">
+            <option value="Visitor">Visitor</option>
+            <option value="ArchiveUser">ArchiveUser</option>
+          </select>
+          <textarea id="forum-input" rows="2" maxlength="1000" placeholder="Write a message..."></textarea>
+          <button id="forum-send">[ TRANSMIT ]</button>
+        </div>
+        <p class="muted tiny">MESSAGES ARE PUBLIC TO AUTHENTICATED PLAYERS.</p>
+      </section>
+
+      <section id="finale-screen" class="finale-screen hidden">
+        <div class="finale-top">//// PRIVATE CHANNEL ESTABLISHED ////</div>
+        <div id="finale-output" class="finale-output" aria-live="polite"></div>
+        <form id="finale-form" class="command-line finale-command">
+          <label for="finale-input">ENTITY://</label>
+          <input id="finale-input" type="text" autocomplete="off" spellcheck="false">
+        </form>
+        <button id="finale-back" class="small-button">[ RETURN TO TERMINAL ]</button>
+      </section>
+
+      <footer class="bottomline">
+        <span>//// SIGNAL UNSTABLE ////</span>
+        <span id="session-label">SESSION: NONE</span>
+      </footer>
+    </div>
+  </main>
+
+  <audio id="recording" preload="none" src="assets/audio/recording.mp3"></audio>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="script.js"></script>
+</body>
+</html>
