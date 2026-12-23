@@ -9,14 +9,14 @@
 ========================================================= */
 
 const CONFIG = {
-  supabaseUrl: "PASTE_SUPABASE_PROJECT_URL_HERE",
-  supabaseAnonKey: "PASTE_SUPABASE_ANON_PUBLIC_KEY_HERE",
+  supabaseUrl: "https://qqgkskvjjctwsvubtgzk.supabase.co",
+  supabaseAnonKey: "sb_publishable_mYvkOUuYUhbCqm_SbV5YOg_xLKmTw4w",
 
   // Access keys are NOT stored here. The prefix selects the Supabase account.
   // Example player key: PLAYER-your-secret-key
   // Example admin key:  ENTITY-your-private-key
   playerEmail: "player@example.com",
-  adminEmail: "entity@example.com",
+  adminEmail: "booscocos2@gmail.com",
 
   decryptCode: "CHANGE_THIS_DECRYPT_CODE",
   recordingPath: "assets/audio/recording.mp3"
@@ -160,28 +160,36 @@ function showTerminal() {
   $("command-input").focus();
 }
 
-async function login() {
-  const key = $("access-key").value.trim();
-  const errorBox = $("login-error");
 
-  if (!db) {
-    errorBox.textContent = "CONFIG ERROR: ADD SUPABASE URL AND ANON KEY IN script.js";
-    return;
-  }
+const ACCOUNTS = {
+    player: "player@example.com",
+    admin: "booscocos2@gmail.com"
+};
 
-  let email = "";
-  let role = "";
+async function login(accessKey) {
+    // First try PLAYER
+    let { data, error } = await supabase.auth.signInWithPassword({
+        email: ACCOUNTS.player,
+        password: accessKey
+    });
 
-  if (key.startsWith("PLAYER-")) {
-    email = CONFIG.playerEmail;
-    role = "player";
-  } else if (key.startsWith("ENTITY-")) {
-    email = CONFIG.adminEmail;
-    role = "admin";
-  } else {
-    errorBox.textContent = "ACCESS DENIED. KEY NOT RECOGNIZED.";
-    return;
-  }
+    if (!error) {
+        currentRole = "PLAYER";
+        return true;
+    }
+
+    // If player login fails, try ADMIN
+    const adminLogin = await supabase.auth.signInWithPassword({
+        email: ACCOUNTS.admin,
+        password: accessKey
+    });
+
+    if (!adminLogin.error) {
+        currentRole = "ADMIN";
+        return true;
+    }
+    return false;
+}
 
   $("login-button").disabled = true;
   errorBox.textContent = "VERIFYING IDENTITY ....";
