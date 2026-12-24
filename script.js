@@ -15,8 +15,10 @@ const CONFIG = {
   // Access keys are NOT stored here. The prefix selects the Supabase account.
   // Example player key: PLAYER-your-secret-key
   // Example admin key:  ENTITY-your-private-key
-  playerEmail: "player@example.com",
+  playerEmail: "player@example.com", // Must match the PLAYER user in Supabase Auth
   adminEmail: "booscocos2@gmail.com",
+  playerNickname: "Noa_6854",
+  initialArchiveTime: "2019-06-14T21:43:00.000Z",
 
   decryptCode: "CHANGE_THIS_DECRYPT_CODE",
   recordingPath: "assets/audio/recording.mp3"
@@ -90,7 +92,6 @@ const FILES = {
 // The forum is separate from the Entity finale.
 // Admin can post as different forum identities using the "POST AS" selector.
 const FORUM_PERSONAS = {
-  player: ["Visitor", "ArchiveUser"],
   admin: ["ArchiveUser", "M.", "Operator", "Witness", "Unknown"]
 };
 
@@ -122,8 +123,7 @@ const db = supabaseReady
 
 let currentUser = null;
 let currentRole = null;
-let currentNickname = "Visitor";
-let chatChannel = null;
+let currentNickname = CONFIG.playerNickname || "Noa_6854";
 let finaleUnlocked = false;
 
 function show(id) { $(id).classList.remove("hidden"); }
@@ -186,15 +186,12 @@ async function login() {
   errorBox.textContent = "VERIFYING IDENTITY ....";
 
   try {
-    // Try PLAYER first.
     let result = await db.auth.signInWithPassword({
       email: ACCOUNTS.player,
       password: accessKey
     });
-
     let role = "player";
 
-    // If PLAYER login fails, try ADMIN.
     if (result.error) {
       result = await db.auth.signInWithPassword({
         email: ACCOUNTS.admin,
@@ -210,10 +207,11 @@ async function login() {
 
     currentUser = result.data.user;
     currentRole = role;
-    currentNickname = role === "admin" ? "Operator" : "Visitor";
+    currentNickname = role === "player" ? CONFIG.playerNickname : "Operator";
 
     $("access-key").value = "";
     errorBox.textContent = "";
+    await loadArchiveClock();
     showTerminal();
   } catch (error) {
     console.error("Authentication error:", error);
@@ -224,13 +222,117 @@ async function login() {
 }
 
 $("login-button").addEventListener("click", login);
-
 $("access-key").addEventListener("keydown", event => {
   if (event.key === "Enter") {
     event.preventDefault();
     login();
   }
 });
+
+// Archive clock: real Supabase timestamps remain untouched.
+// Only the date displayed in the forum is shifted to the fictional archive clock.
+let archiveClock = {
+  archive_time: CONFIG.initialArchiveTime,
+  real_anchor: new Date().toISOString()
+};
+let chatChannel = null;
+let clockChannel = null;
+
+async function loadArchiveClock() {
+  if (!db) return;
+
+  const { data, error } = await db
+    .from("terminal_settings")
+    .select("archive_time,real_anchor")
+    .eq("id", 1)
+    .maybeSingle();
+
+  if (error) {
+    console.warn("Could not load archive clock; using local default:", error.message);
+    return;
+  }
+
+  if (data) archiveClock = data;
+}
+
+function getArchiveTimestamp(realTimestamp) {
+  const realMessageTime = new Date(realTimestamp || Date.now()).getTime();
+  const archiveBase = new Date(archiveClock.archive_time).getTime();
+  const realBase = new Date(archiveClock.real_anchor).getTime();
+  const shifted = new Date(archiveBase + (realMessageTime - realBase));
+
+  return shifted.toLocaleString("en-GB", {
+    timeZone: "UTC",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  });
+}
+
+function formatArchiveClock() {
+  return getArchiveTimestamp(new Date().toISOString());
+}
+
+async function changeArchiveClock() {
+  if (currentRole !== "admin") {
+    printLine("ACCESS DENIED: ADMINISTRATOR ONLY.", "error");
+    return;
+  }
+
+  const requested = window.prompt(
+    "SET ARCHIVE DATE AND TIME IN UTC (YYYY-MM-DD HH:MM)\nExample: 2019-06-14 21:43",
+    "2019-06-14 21:43"
+  );
+
+  if (requested === null) return;
+
+  const match = requested.trim().match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/);
+  if (!match) {
+    printLine("INVALID DATE. USE YYYY-MM-DD HH:MM.", "error");
+    return;
+  }
+
+  const [, year, month, day, hour, minute] = match;
+  const utcDate = new Date(Date.UTC(
+    Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute)
+  ));
+
+  if (
+    utcDate.getUTCFullYear() !== Number(year) ||
+    utcDate.getUTCMonth() !== Number(month) - 1 ||
+    utcDate.getUTCDate() !== Number(day) ||
+    utcDate.getUTCHours() !== Number(hour) ||
+    utcDate.getUTCMinutes() !== Number(minute)
+  ) {
+    printLine("INVALID DATE OR TIME.", "error");
+    return;
+  }
+
+  const now = new Date().toISOString();
+  const { error } = await db
+    .from("terminal_settings")
+    .update({
+      archive_time: utcDate.toISOString(),
+      real_anchor: now,
+      updated_at: now
+    })
+    .eq("id", 1);
+
+  if (error) {
+    console.error("Archive clock update failed:", error);
+    printLine("CLOCK UPDATE FAILED: " + error.message, "error");
+    return;
+  }
+
+  await loadArchiveClock();
+  printLine("ARCHIVE CLOCK UPDATED: " + formatArchiveClock(), "system");
+  if (!$("forum-screen").classList.contains("hidden")) {
+    await refreshForumMessages();
+  }
+}
 
 function listFiles() {
   printLine(" ");
@@ -274,16 +376,22 @@ function decrypt(code) {
   });
 }
 
-function logout() {
+async function logout() {
   if (db) {
-    db.auth.signOut();
     if (chatChannel) {
-      db.removeChannel(chatChannel);
+      await db.removeChannel(chatChannel);
       chatChannel = null;
     }
+    if (clockChannel) {
+      await db.removeChannel(clockChannel);
+      clockChannel = null;
+    }
+    await db.auth.signOut();
   }
+
   currentUser = null;
   currentRole = null;
+  currentNickname = CONFIG.playerNickname;
   finaleUnlocked = false;
   $("session-label").textContent = "SESSION: NONE";
   $("system-status").textContent = "NO CARRIER";
@@ -316,6 +424,7 @@ function runCommand(raw) {
         "CAT [file]        / read a file",
         "DECRYPT [code]    / recover encrypted archive",
         "CHAT              / open public message board",
+        "TIME              / inspect archive clock (admin can change it)",
         "FINALE            / open private channel (after decrypt)",
         " "
       ], "system");
@@ -351,6 +460,14 @@ function runCommand(raw) {
     case "CHAT":
       openForum();
       break;
+    case "TIME":
+      if (currentRole === "admin") {
+        printLine("ARCHIVE CLOCK: " + formatArchiveClock(), "system");
+        changeArchiveClock();
+      } else {
+        printLine("ARCHIVE CLOCK: " + formatArchiveClock(), "system");
+      }
+      break;
     case "FINALE":
       if (!finaleUnlocked) {
         printLine("ERROR: PRIVATE CHANNEL NOT FOUND.", "error");
@@ -372,53 +489,90 @@ $("command-form").addEventListener("submit", e => {
 });
 
 function setPersonaOptions() {
-  const select = $("forum-persona");
-  select.replaceChildren();
-  (FORUM_PERSONAS[currentRole] || FORUM_PERSONAS.player).forEach(name => {
+  const nicknameLabel = document.querySelector('label[for="forum-nickname"]');
+  const personaLabel = document.querySelector('label[for="forum-persona"]');
+  const nicknameInput = $("forum-nickname");
+  const personaSelect = $("forum-persona");
+
+  if (currentRole === "player") {
+    // PLAYER has one fixed public identity; never expose the access key.
+    currentNickname = CONFIG.playerNickname;
+    nicknameLabel.style.display = "none";
+    nicknameInput.style.display = "none";
+    personaLabel.style.display = "none";
+    personaSelect.style.display = "none";
+    nicknameInput.value = CONFIG.playerNickname;
+    nicknameInput.disabled = true;
+    return;
+  }
+
+  nicknameLabel.style.display = "";
+  nicknameInput.style.display = "";
+  personaLabel.style.display = "";
+  personaSelect.style.display = "";
+  nicknameInput.disabled = false;
+
+  personaSelect.replaceChildren();
+  (FORUM_PERSONAS.admin || ["Operator"]).forEach(name => {
     const option = document.createElement("option");
     option.value = name;
     option.textContent = name;
-    select.appendChild(option);
+    personaSelect.appendChild(option);
   });
-  if (currentRole === "admin") {
-    $("forum-nickname").value = "Operator";
-  } else {
-    $("forum-nickname").value = currentNickname;
-  }
+  nicknameInput.value = currentNickname || "Operator";
 }
 
 function renderPost(post) {
   const root = document.createElement("article");
   root.className = "post";
+
   const head = document.createElement("div");
   head.className = "post-head";
-  const date = post.created_at ? new Date(post.created_at).toLocaleString() : "JUST NOW";
-  head.textContent = ".... " + post.nickname + " / " + date;
+  head.textContent = ".... " + post.nickname + " / " + getArchiveTimestamp(post.created_at);
+
   const body = document.createElement("div");
   body.className = "post-body";
   body.textContent = post.content;
+
   root.append(head, body);
   $("forum-messages").appendChild(root);
   $("forum-messages").scrollTop = $("forum-messages").scrollHeight;
 }
 
-async function openForum() {
-  if (!db || !currentUser) return printLine("CHAT SERVICE NOT CONFIGURED.", "error");
-  setScreen("forum-screen");
-  setPersonaOptions();
-  $("forum-messages").replaceChildren();
-
+async function refreshForumMessages() {
   const { data, error } = await db
     .from("messages")
     .select("id,nickname,content,created_at")
     .order("created_at", { ascending: true })
     .limit(150);
 
+  $("forum-messages").replaceChildren();
+
   if (error) {
-    renderPost({ nickname: "SYSTEM", content: "Could not load messages. Check Supabase table and policies." });
-  } else {
-    data.forEach(renderPost);
+    console.error("Forum load error:", error);
+    renderPost({
+      nickname: "SYSTEM",
+      content: "Could not load messages: " + error.message,
+      created_at: new Date().toISOString()
+    });
+    return;
   }
+
+  (data || []).forEach(renderPost);
+}
+
+async function openForum() {
+  if (!db || !currentUser) {
+    printLine("CHAT SERVICE NOT CONFIGURED.", "error");
+    return;
+  }
+
+  setScreen("forum-screen");
+  setPersonaOptions();
+  $("forum-messages").replaceChildren();
+
+  await loadArchiveClock();
+  await refreshForumMessages();
 
   if (!chatChannel) {
     chatChannel = db.channel("archive-forum")
@@ -426,7 +580,31 @@ async function openForum() {
         event: "INSERT",
         schema: "public",
         table: "messages"
-      }, payload => renderPost(payload.new))
+      }, payload => {
+        if (!$("forum-screen").classList.contains("hidden")) {
+          renderPost(payload.new);
+        }
+      })
+      .subscribe(status => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("Forum realtime channel status:", status);
+        }
+      });
+  }
+
+  if (!clockChannel) {
+    clockChannel = db.channel("archive-clock")
+      .on("postgres_changes", {
+        event: "UPDATE",
+        schema: "public",
+        table: "terminal_settings",
+        filter: "id=eq.1"
+      }, async () => {
+        await loadArchiveClock();
+        if (!$("forum-screen").classList.contains("hidden")) {
+          await refreshForumMessages();
+        }
+      })
       .subscribe();
   }
 }
@@ -437,28 +615,49 @@ $("forum-close").addEventListener("click", () => {
 });
 
 async function sendForumPost() {
+  if (!db || !currentUser) return;
+
   const content = $("forum-input").value.trim();
-  const nickname = $("forum-nickname").value.trim().slice(0, 24);
-  const persona = $("forum-persona").value;
-  if (!content || !nickname) return;
+  if (!content) return;
 
-  const { error } = await db.from("messages").insert({
-    user_id: currentUser.id,
-    nickname: currentRole === "admin" ? persona + " (" + nickname + ")" : nickname,
-    content
-  });
+  const nickname = currentRole === "player"
+    ? CONFIG.playerNickname
+    : $("forum-nickname").value.trim().slice(0, 24);
 
-  if (error) {
-    alert("Message could not be sent. Check the Supabase setup.");
-    return;
+  const persona = currentRole === "admin" ? $("forum-persona").value : "";
+
+  if (!nickname) return;
+
+  const postNickname = currentRole === "admin"
+    ? (persona ? persona + " (" + nickname + ")" : nickname)
+    : CONFIG.playerNickname;
+
+  const sendButton = $("forum-send");
+  sendButton.disabled = true;
+
+  try {
+    const { error } = await db.from("messages").insert({
+      user_id: currentUser.id,
+      nickname: postNickname,
+      content
+    });
+
+    if (error) {
+      console.error("Forum send error:", error);
+      alert("Message could not be sent: " + error.message);
+      return;
+    }
+
+    $("forum-input").value = "";
+  } finally {
+    sendButton.disabled = false;
   }
-  $("forum-input").value = "";
 }
 
 $("forum-send").addEventListener("click", sendForumPost);
-$("forum-input").addEventListener("keydown", e => {
-  if (e.key === "Enter" && !e.shiftKey) {
-    e.preventDefault();
+$("forum-input").addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
     sendForumPost();
   }
 });
