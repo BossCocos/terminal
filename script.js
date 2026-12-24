@@ -9,14 +9,14 @@
 ========================================================= */
 
 const CONFIG = {
-  supabaseUrl: "PASTE_SUPABASE_PROJECT_URL_HERE",
-  supabaseAnonKey: "PASTE_SUPABASE_ANON_PUBLIC_KEY_HERE",
+  supabaseUrl: "https://qqgkskvjjctwsvubtgzk.supabase.co",
+  supabaseAnonKey: "sb_publishable_mYvkOUuYUhbCqm_SbV5YOg_xLKmTw4w",
 
   // Access keys are NOT stored here. The prefix selects the Supabase account.
   // Example player key: PLAYER-your-secret-key
   // Example admin key:  ENTITY-your-private-key
   playerEmail: "player@example.com",
-  adminEmail: "entity@example.com",
+  adminEmail: "booscocos2@gmail.com",
 
   decryptCode: "CHANGE_THIS_DECRYPT_CODE",
   recordingPath: "assets/audio/recording.mp3"
@@ -160,55 +160,76 @@ function showTerminal() {
   $("command-input").focus();
 }
 
+
+const ACCOUNTS = {
+  player: CONFIG.playerEmail,
+  admin: CONFIG.adminEmail
+};
+
 async function login() {
-  const key = $("access-key").value.trim();
+  const accessKey = $("access-key").value.trim();
   const errorBox = $("login-error");
+  const button = $("login-button");
+
+  if (!accessKey) {
+    errorBox.textContent = "ENTER ACCESS KEY.";
+    $("access-key").focus();
+    return;
+  }
 
   if (!db) {
-    errorBox.textContent = "CONFIG ERROR: ADD SUPABASE URL AND ANON KEY IN script.js";
+    errorBox.textContent = "CONNECTION ERROR: SUPABASE IS NOT CONFIGURED.";
     return;
   }
 
-  let email = "";
-  let role = "";
-
-  if (key.startsWith("PLAYER-")) {
-    email = CONFIG.playerEmail;
-    role = "player";
-  } else if (key.startsWith("ENTITY-")) {
-    email = CONFIG.adminEmail;
-    role = "admin";
-  } else {
-    errorBox.textContent = "ACCESS DENIED. KEY NOT RECOGNIZED.";
-    return;
-  }
-
-  $("login-button").disabled = true;
+  button.disabled = true;
   errorBox.textContent = "VERIFYING IDENTITY ....";
 
-  const { data, error } = await db.auth.signInWithPassword({
-    email,
-    password: key
-  });
+  try {
+    // Try PLAYER first.
+    let result = await db.auth.signInWithPassword({
+      email: ACCOUNTS.player,
+      password: accessKey
+    });
 
-  $("login-button").disabled = false;
+    let role = "player";
 
-  if (error) {
-    errorBox.textContent = "ACCESS DENIED. CHECK THE KEY.";
-    return;
+    // If PLAYER login fails, try ADMIN.
+    if (result.error) {
+      result = await db.auth.signInWithPassword({
+        email: ACCOUNTS.admin,
+        password: accessKey
+      });
+      role = "admin";
+    }
+
+    if (result.error || !result.data?.user) {
+      errorBox.textContent = "ACCESS DENIED. CHECK THE KEY.";
+      return;
+    }
+
+    currentUser = result.data.user;
+    currentRole = role;
+    currentNickname = role === "admin" ? "Operator" : "Visitor";
+
+    $("access-key").value = "";
+    errorBox.textContent = "";
+    showTerminal();
+  } catch (error) {
+    console.error("Authentication error:", error);
+    errorBox.textContent = "CONNECTION ERROR. TRY AGAIN.";
+  } finally {
+    button.disabled = false;
   }
-
-  currentUser = data.user;
-  currentRole = role;
-  currentNickname = role === "admin" ? "Operator" : "Visitor";
-  $("access-key").value = "";
-  errorBox.textContent = "";
-  showTerminal();
 }
 
 $("login-button").addEventListener("click", login);
-$("access-key").addEventListener("keydown", e => {
-  if (e.key === "Enter") login();
+
+$("access-key").addEventListener("keydown", event => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    login();
+  }
 });
 
 function listFiles() {
@@ -254,10 +275,12 @@ function decrypt(code) {
 }
 
 function logout() {
-  if (db) db.auth.signOut();
-  if (chatChannel) {
-    db.removeChannel(chatChannel);
-    chatChannel = null;
+  if (db) {
+    db.auth.signOut();
+    if (chatChannel) {
+      db.removeChannel(chatChannel);
+      chatChannel = null;
+    }
   }
   currentUser = null;
   currentRole = null;
@@ -351,7 +374,7 @@ $("command-form").addEventListener("submit", e => {
 function setPersonaOptions() {
   const select = $("forum-persona");
   select.replaceChildren();
-  FORUM_PERSONAS[currentRole].forEach(name => {
+  (FORUM_PERSONAS[currentRole] || FORUM_PERSONAS.player).forEach(name => {
     const option = document.createElement("option");
     option.value = name;
     option.textContent = name;
