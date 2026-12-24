@@ -90,9 +90,9 @@ const FILES = {
 };
 
 // The forum is separate from the Entity finale.
-// Admin can post as different forum identities using the "POST AS" selector.
+// Signature is the author's name; POST AS adds an optional role in parentheses.
 const FORUM_PERSONAS = {
-  admin: ["ArchiveUser", "M.", "Operator", "Witness", "Unknown"]
+  admin: ["Moderator", "Witness", "ArchiveUser", "Researcher", "Unknown"]
 };
 
 const FINALE_LINES = [
@@ -513,12 +513,19 @@ function setPersonaOptions() {
   nicknameInput.disabled = false;
 
   personaSelect.replaceChildren();
-  (FORUM_PERSONAS.admin || ["Operator"]).forEach(name => {
+
+  const noRoleOption = document.createElement("option");
+  noRoleOption.value = "";
+  noRoleOption.textContent = "No label";
+  personaSelect.appendChild(noRoleOption);
+
+  (FORUM_PERSONAS.admin || ["Moderator"]).forEach(name => {
     const option = document.createElement("option");
     option.value = name;
     option.textContent = name;
     personaSelect.appendChild(option);
   });
+  personaSelect.value = "";
   nicknameInput.value = currentNickname || "Operator";
 }
 
@@ -628,8 +635,9 @@ async function sendForumPost() {
 
   if (!nickname) return;
 
+  // Keep the author's Signature first; append the selected role as a suffix.
   const postNickname = currentRole === "admin"
-    ? (persona ? persona + " (" + nickname + ")" : nickname)
+    ? nickname + (persona ? " (" + persona + ")" : "")
     : CONFIG.playerNickname;
 
   const sendButton = $("forum-send");
