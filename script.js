@@ -162,36 +162,27 @@ function showTerminal() {
 
 
 const ACCOUNTS = {
-    player: "player@example.com",
-    admin: "booscocos2@gmail.com"
+  player: CONFIG.playerEmail,
+  admin: CONFIG.adminEmail
 };
 
-async function login(accessKey) {
-    // First try PLAYER
-    let { data, error } = await supabase.auth.signInWithPassword({
-        email: ACCOUNTS.player,
-        password: accessKey
-    });
+async function login() {
+  const accessKey = $("access-key").value.trim();
+  const errorBox = $("login-error");
+  const button = $("login-button");
 
-    if (!error) {
-        currentRole = "PLAYER";
-        return true;
-    }
+  if (!accessKey) {
+    errorBox.textContent = "ENTER ACCESS KEY.";
+    $("access-key").focus();
+    return;
+  }
 
-    // If player login fails, try ADMIN
-    const adminLogin = await supabase.auth.signInWithPassword({
-        email: ACCOUNTS.admin,
-        password: accessKey
-    });
+  if (!db) {
+    errorBox.textContent = "CONNECTION ERROR: SUPABASE IS NOT CONFIGURED.";
+    return;
+  }
 
-    if (!adminLogin.error) {
-        currentRole = "ADMIN";
-        return true;
-    }
-    return false;
-}
-
-  $("login-button").disabled = true;
+  button.disabled = true;
   errorBox.textContent = "VERIFYING IDENTITY ....";
 
   try {
@@ -230,7 +221,7 @@ async function login(accessKey) {
   } finally {
     button.disabled = false;
   }
-
+}
 
 $("login-button").addEventListener("click", login);
 
