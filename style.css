@@ -364,7 +364,6 @@ button:hover, button:focus-visible {
 
 .fx-corrupt {
   display: inline-block;
-  color: #a4ffad;
   font-family: monospace;
   text-shadow:
     0 0 3px #00ff55,

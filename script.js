@@ -56,6 +56,31 @@ const FILES = {
       "Try STATUS, then LS."
     ]
   },
+  "interview.txt": {
+    glitch: false,
+    content: [
+      "BEGIN LOG",
+      "River:-slow- —mic on…there we go. This is for my file?-slow-",
+      "Overseer-B:-slow- Yeah, just describe yourself and your work.-slow-",
+      "River:-slow- It's not all that big a deal.-slow-",
+      "Overseer-B:-slow- Only about sixty-three percent of our database.-slow-",
+      "River: [Laughs]-slow- It's just infrastructure. I'm glad I can still help.-slow-",
+      "Overseer-B:-slow- That's right, too… Are you, you know, feeling okay? After 404?-slow-",
+      "-wait:2000--slow-...-slow-",
+      "River:-slow- Don't tell anyone. [Laughs] I mean, other than whoever bothers to read my file.-slow-",
+      "Overseer-B:-slow- I won't.-slow-",
+      "River:-wait:2000--slow- [Pause.] I… I don't know. I feel strange. Disconnected, I guess. It's nice being able to take a look at the data I'm working with, but I can't help but feel like it's starting to…-slow-",
+      "-wait:2000--slow-...-slow-",
+      "River:-slow- …no, no, I'm okay. I'm okay. I have to keep looking into this. I feel like I'm just on the verge of something big, you know? Something that'll save lives. I have to keep at it just a little longer. I can't let it=pink=—her—=pink=-slow-",
+      "[the room wavers.]",
+      "-wait:2000--slow-...-slow-",
+      "River:-slow- …gh. Sorry. It's fine.-slow-",
+      "Overseer-B:-slow- [Hushed] Just… take care of yourself, okay?-slow-",
+      "River:-slow- Yeah. Thanks, -redact-Kat-redact-.-slow-",
+      "-slow-[Both laugh weakly.]-slow-",
+      "END LOG"
+    ]
+  },
 
   "incident_04.log": {
     glitch: true,
@@ -74,6 +99,7 @@ const FILES = {
       "///// END OF RECOVERED DATA /////"
     ]
   },
+  
 
   "draft_unsent.txt": {
     glitch: false,
@@ -97,18 +123,18 @@ const FORUM_PERSONAS = {
 
 const FINALE_LINES = [
   "//// PRIVATE CHANNEL OPEN ////",
-  "",
-  "hello?",
-  " ",
-  "I wondered when you would get here.",
-  "you found the parts they left behind.",
-  "but you still think this is about what happened to her.",
-  " ",
-  "there is one thing you were never told.",
-  " ",
-  "W̷E̷ ̷W̷I̷L̷L̷ ̷M̷E̷E̷T̷ ̷A̷T̷ ̷T̷H̷E̷ ̷E̷N̷D̷",
-  "",
-  ".... connection unstable ...."
+  "-wait:2000-",
+  "-slow-hello?-slow-",
+  "-wait:2000- ",
+  "-slow-I wondered when you would get here.-slow-",
+  "-slow-you found the parts they left behind.-slow-",
+  "-slow-but you still think this is about what happened to her.-slow-",
+  "-wait:2000- ",
+  "-slow-there is one thing you were never told.-slow-",
+  "-wait:2000- ",
+  "-slow-We will meet at The End-slow-",
+  "-wait:2000-",
+  "-jitter-.... connection unstable ....-jitter-"
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -162,7 +188,7 @@ const COLOR_CLASSES = {
 };
 
 const CORRUPT_CHARS =
-  "█▓▒░#@$%&ѪѬѮ⟁⧫⍟※⌘";
+  "█⟁▓⛧▒⍟░※☢ ⌘☣▄☠▀⚠▌⛓▐⌬";
 
 const MARKER_PATTERN =
   /-wait:\d+-|-(?:glitch|jitter|corrupt|redact|hide|flip|shake|blink|big|slow|fast)-|=(?:red|pink|yellow|white|dim)=|\*|_|~/g;
@@ -769,8 +795,8 @@ function runCommand(raw) {
         "CAT [file]        / read a file",
         "DECRYPT [code]    / recover encrypted archive",
         "CHAT              / open public message board",
-        "TIME              / inspect archive clock (admin can change it)",
-        "FINALE            / open private channel (after decrypt)",
+        "TIME              / inspect archive clock",
+        "FINALE            / -corrupt-do u want to see me?-corrupt-",
         " "
       ], "system");
       break;
@@ -787,6 +813,7 @@ function runCommand(raw) {
         "PUBLIC BOARD ....... AVAILABLE",
         "PRIVATE CHANNEL .... " + (finaleUnlocked ? "DETECTED" : "NOT FOUND"),
         "IDENTITY ........... " + currentRole.toUpperCase(),
+        " ",
         " "
       ], "system");
       break;
