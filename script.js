@@ -130,11 +130,18 @@ function show(id) { $(id).classList.remove("hidden"); }
 function hide(id) { $(id).classList.add("hidden"); }
 
 
-// =========================================================
-// ARCHIVE TEXT ENGINE — MARKUP + ANIMATIONS
-// =========================================================
 
-const TEXT_EFFECTS = {
+/* =========================================================
+   ARCHIVE TEXT ENGINE v2
+   Recursive parser + stacked effects + typewriter
+   ========================================================= */
+
+let redactionsUnlocked = false;
+
+const sleep = ms =>
+  new Promise(resolve => setTimeout(resolve, ms));
+
+const EFFECT_CLASSES = {
   glitch: "fx-glitch",
   corrupt: "fx-corrupt",
   redact: "fx-redact",
@@ -145,7 +152,7 @@ const TEXT_EFFECTS = {
   big: "fx-big"
 };
 
-const TEXT_COLORS = {
+const COLOR_CLASSES = {
   red: "color-red",
   pink: "color-pink",
   yellow: "color-yellow",
@@ -153,178 +160,311 @@ const TEXT_COLORS = {
   dim: "color-dim"
 };
 
-const CORRUPT_CHARS = "█▓▒░#@$%&ЖЖЖѪѬѮ";
+const CORRUPT_CHARS =
+  "█▓▒░#@$%&ЖЖЖѪѬѮ⟁⧫⍟※⌘";
 
-const sleep = ms =>
-  new Promise(resolve => setTimeout(resolve, ms));
+const MARKER_PATTERN =
+  /-wait:\d+-|-(?:glitch|corrupt|redact|hide|flip|shake|blink|big|slow|fast)-|=(?:red|pink|yellow|white|dim)=|\*|_|~/g;
 
-function createMarkedText(text, options = {}) {
-  const fragment = document.createDocumentFragment();
+/* =========================================================
+   1. RECURSIVE MARKER PARSER
+   ========================================================= */
 
-  const input = String(text ?? "");
+function parseMarkedText(source) {
+  source = String(source ?? "");
 
-  const pattern =
-  /-wait:(\d+)-|-(glitch|corrupt|redact|hide|flip|shake|blink|big)-([\s\S]*?)-\2-|=(red|pink|yellow|white|dim)=([\s\S]*?)=\4=|\*([^*]+)\*|_([^_]+)_|~([^~]+)~|-(slow|fast)-([\s\S]*?)-\9-/g;
+  const result = [];
+  let position = 0;
 
-  const tokens = [];
-  let lastIndex = 0;
-  let match;
+  while (position < source.length) {
+    MARKER_PATTERN.lastIndex = position;
 
-  while ((match = pattern.exec(input)) !== null) {
-    if (match.index > lastIndex) {
-      tokens.push({
+    const match = MARKER_PATTERN.exec(source);
+
+    if (!match) {
+      result.push({
         type: "text",
-        value: input.slice(lastIndex, match.index)
+        value: source.slice(position)
+      });
+      break;
+    }
+
+    const start = match.index;
+    const marker = match[0];
+
+    if (start > position) {
+      result.push({
+        type: "text",
+        value: source.slice(position, start)
       });
     }
 
-    if (match[1] !== undefined) {
-      tokens.push({
+    position = start + marker.length;
+
+    // Pause marker
+    if (marker.startsWith("-wait:")) {
+      result.push({
         type: "wait",
-        value: Number(match[1])
+        value: Number(marker.match(/\d+/)[0])
       });
-    } else if (match[9] !== undefined) {
-      tokens.push({
-        type: "speed",
-        name: match[9],
-        value: match[10]
-      });
-    } else if (match[2] !== undefined) {
-      tokens.push({
-        type: "effect",
-        name: match[2],
-        value: match[3]
-      });
-    } else if (match[4] !== undefined) {
-      tokens.push({
-        type: "color",
-        name: match[4],
-        value: match[5]
-      });
-    } else if (match[6] !== undefined) {
-      tokens.push({ type: "bold", value: match[6] });
-    } else if (match[7] !== undefined) {
-      tokens.push({ type: "italic", value: match[7] });
-    } else {
-      tokens.push({ type: "strike", value: match[8] });
+      continue;
     }
 
-    lastIndex = pattern.lastIndex;
-  }
+    let name;
+    let closing;
 
-  if (lastIndex < input.length) {
-    tokens.push({
-      type: "text",
-      value: input.slice(lastIndex)
+    if (marker.startsWith("=")) {
+      name = marker.slice(1, -1);
+      closing = marker;
+    } else if (marker === "*" || marker === "_" || marker === "~") {
+      name = marker === "*" ? "bold" :
+             marker === "_" ? "italic" : "strike";
+      closing = marker;
+    } else {
+      name = marker.slice(1, -1);
+      closing = marker;
+    }
+
+    const end = source.indexOf(closing, position);
+
+    // Unclosed marker: display it as normal text.
+    if (end === -1) {
+      result.push({
+        type: "text",
+        value: marker
+      });
+      continue;
+    }
+
+    const inner = source.slice(position, end);
+
+    result.push({
+      type: "group",
+      name,
+      children: parseMarkedText(inner)
     });
+
+    position = end + closing.length;
   }
 
-  return { fragment, tokens };
+  return result;
 }
 
-async function renderMarkedText(container, text, options = {}) {
-  const { tokens } = createMarkedText(text);
+/* =========================================================
+   2. TEXT RENDERER
+   ========================================================= */
+
+function getCharacters(text) {
+  if (typeof Intl.Segmenter === "function") {
+    const segmenter = new Intl.Segmenter(undefined, {
+      granularity: "grapheme"
+    });
+
+    return [...segmenter.segment(text)].map(x => x.segment);
+  }
+
+  return Array.from(text);
+}
+
+async function renderTextNodes(parent, nodes, options = {}) {
+  const delay = options.delay ?? 0;
   const animate = options.animate !== false;
-  const defaultDelay = options.delay ?? 0;
 
-  for (const token of tokens) {
-    if (token.type === "wait") {
-      if (animate) await sleep(Math.min(token.value, 30000));
-      continue;
-    }
-    if (token.type === "speed") {
-      if (token.name === "fast") {
-        container.appendChild(document.createTextNode(token.value));
+  for (const node of nodes) {
+
+    // Ordinary text
+    if (node.type === "text") {
+      if (!delay || !animate) {
+        parent.appendChild(
+          document.createTextNode(node.value)
+        );
       } else {
-        for (const char of token.value) {
-          container.appendChild(document.createTextNode(char));
+        for (const character of getCharacters(node.value)) {
+          parent.appendChild(
+            document.createTextNode(character)
+          );
 
-          if (animate) await sleep(90);
+          await sleep(delay);
         }
       }
+
       continue;
     }
-    if (token.type === "text") {
-      container.appendChild(document.createTextNode(token.value));
-      if (animate && defaultDelay > 0) {
-        await sleep(defaultDelay);
+
+    // Pause
+    if (node.type === "wait") {
+      if (animate) {
+        await sleep(Math.min(node.value, 30000));
       }
       continue;
     }
+
+    if (node.type !== "group") continue;
 
     const element = document.createElement("span");
-    let value = token.value;
+    const name = node.name;
 
-    if (token.type === "effect") {
-      element.classList.add(TEXT_EFFECTS[token.name]);
+    let childOptions = { ...options };
 
-      if (token.name === "corrupt") {
-        element.dataset.original = value;
-        element.textContent = value;
-        container.appendChild(element);
-
-        if (animate) startCorruption(element);
-        continue;
-      }
-
-      if (token.name === "redact" || token.name === "hide") {
-        element.classList.add("fx-redact-hover");
-      }
+    // Speed controls
+    if (name === "slow") {
+      childOptions.delay = 90;
     }
 
-    if (token.type === "color") {
-      element.classList.add(TEXT_COLORS[token.name]);
+    if (name === "fast") {
+      childOptions.delay = 0;
     }
 
-    if (token.type === "bold") {
+    // Colors
+    if (COLOR_CLASSES[name]) {
+      element.classList.add(COLOR_CLASSES[name]);
+    }
+
+    // Effects
+    if (EFFECT_CLASSES[name]) {
+      element.classList.add(EFFECT_CLASSES[name]);
+    }
+
+    // Typography
+    if (name === "bold") {
       element.classList.add("fx-bold");
     }
 
-    if (token.type === "italic") {
+    if (name === "italic") {
       element.classList.add("fx-italic");
     }
 
-    if (token.type === "strike") {
+    if (name === "strike") {
       element.classList.add("fx-strike");
     }
 
-    element.textContent = value;
-    container.appendChild(element);
+    // Redaction: never reveal on hover.
+    if (
+      (name === "redact" || name === "hide") &&
+      !redactionsUnlocked
+    ) {
+      element.classList.add("fx-redact");
+      element.setAttribute("aria-label", "CLASSIFIED");
+      element.dataset.classified = "true";
+    }
+
+    parent.appendChild(element);
+
+    // Recursively render children.
+    await renderTextNodes(
+      element,
+      node.children,
+      childOptions
+    );
+
+    // Set glitch pseudo-element content.
+    if (name === "glitch") {
+      element.dataset.text = element.textContent;
+    }
+
+    // Start continuous corruption after rendering.
+    if (name === "corrupt") {
+      startCorruption(element);
+    }
   }
 }
 
-// =========================================================
-// LIVE CORRUPTION
-// =========================================================
+function startCorruption(element) {
+  const walker = document.createTreeWalker(
+    element,
+    NodeFilter.SHOW_TEXT
+  );
+
+  const textNodes = [];
+
+  while (walker.nextNode()) {
+    textNodes.push({
+      node: walker.currentNode,
+      original: walker.currentNode.nodeValue
+    });
+  }
+
+  function corrupt() {
+    if (!element.isConnected) {
+      clearInterval(element._corruptTimer);
+      return;
+    }
+
+    textNodes.forEach(item => {
+      item.node.nodeValue = getCharacters(item.original)
+        .map(character => {
+          if (/\s/.test(character)) return character;
+
+          return CORRUPT_CHARS[
+            Math.floor(Math.random() * CORRUPT_CHARS.length)
+          ];
+        })
+        .join("");
+    });
+  }
+
+  corrupt();
+
+  element._corruptTimer = setInterval(corrupt, 100);
+}
+
+/* =========================================================
+   3. PUBLIC RENDER FUNCTION
+   ========================================================= */
+
+async function renderMarkedText(container, text, options = {}) {
+  const nodes = parseMarkedText(text);
+
+  await renderTextNodes(container, nodes, {
+    animate: options.animate !== false,
+    delay: options.delay ?? 0
+  });
+}
+
+/* =========================================================
+   4. REAL-TIME CORRUPTION
+   ========================================================= */
 
 function startCorruption(element) {
-  const original = element.dataset.original || "";
-  let counter = 0;
+  const original = element.textContent;
+
+  if (!original) return;
 
   const corrupt = () => {
     if (!element.isConnected) return;
 
-    counter++;
+    element.textContent = getCharacters(original)
+      .map(character => {
+        if (/\s/.test(character)) return character;
 
-    element.textContent = [...original].map(char => {
-      if (char === " ") return " ";
-
-      return Math.random() < 0.65
-        ? CORRUPT_CHARS[
-            Math.floor(Math.random() * CORRUPT_CHARS.length)
-          ]
-        : char;
-    }).join("");
-
-    if (counter < 100000) {
-      element._corruptTimer = setTimeout(corrupt, 100 + Math.random() * 180);
-    }
+        return CORRUPT_CHARS[
+          Math.floor(Math.random() * CORRUPT_CHARS.length)
+        ];
+      })
+      .join("");
   };
 
   corrupt();
+
+  element._corruptTimer = setInterval(
+    corrupt,
+    90 + Math.random() * 100
+  );
 }
 
+/* =========================================================
+   5. DECRYPT REDACTIONS
+   ========================================================= */
 
+function unlockRedactions() {
+  redactionsUnlocked = true;
+
+  document.querySelectorAll(".fx-redact").forEach(element => {
+    element.classList.remove("fx-redact");
+    element.removeAttribute("aria-label");
+    delete element.dataset.classified;
+  });
+}
 
 function printLine(text = "", type = "") {
   const node = document.createElement("div");
@@ -561,6 +701,7 @@ function decrypt(code) {
     return;
   }
   finaleUnlocked = true;
+  unlockRedactions();
   printLines([
     " ",
     "//// DECRYPTION COMPLETE ////",

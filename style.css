@@ -294,64 +294,133 @@ button:hover, button:focus-visible {
   .boot-mark { font-size: 12px; }
 }
 
+
 /* =========================================================
-   ARCHIVE TEXT EFFECTS
+   ARCHIVE TEXT ENGINE v2 — VISUAL EFFECTS
    ========================================================= */
 
+/* GLITCH: RGB separation + digital slices */
+
 .fx-glitch {
+  position: relative;
   display: inline-block;
-  color: #e8eeee;
-  animation: archive-glitch 0.18s infinite;
-  text-shadow: 2px 0 #ff003c, -2px 0 #00eaff;
+  color: #eaffed;
+  text-shadow: 0 0 2px #fff;
+  isolation: isolate;
 }
 
-@keyframes archive-glitch {
-  0% { transform: translate(0); }
-  20% { transform: translate(-2px, 1px); }
-  40% { transform: translate(2px, -1px); }
-  60% { transform: translate(-1px, -2px); }
-  80% { transform: translate(2px, 1px); }
-  100% { transform: translate(0); }
+.fx-glitch::before,
+.fx-glitch::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  background: transparent;
 }
+
+.fx-glitch::before {
+  color: #ff1744;
+  text-shadow: -2px 0 #ff1744;
+  clip-path: inset(10% 0 75% 0);
+  animation: glitch-red 1.7s steps(1, end) infinite;
+}
+
+.fx-glitch::after {
+  color: #00eaff;
+  text-shadow: 2px 0 #00eaff;
+  clip-path: inset(65% 0 10% 0);
+  animation: glitch-cyan 1.3s steps(1, end) infinite;
+}
+
+@keyframes glitch-red {
+  0%, 88%, 100% {
+    clip-path: inset(10% 0 75% 0);
+    transform: translateX(0);
+  }
+  89% {
+    clip-path: inset(15% 0 70% 0);
+    transform: translateX(-4px) skewX(-5deg);
+  }
+  90% {
+    clip-path: inset(45% 0 40% 0);
+    transform: translateX(3px);
+  }
+  92% {
+    clip-path: inset(5% 0 85% 0);
+    transform: translateX(-2px);
+  }
+  94% {
+    clip-path: inset(10% 0 75% 0);
+    transform: translateX(0);
+  }
+}
+
+@keyframes glitch-cyan {
+  0%, 82%, 100% {
+    clip-path: inset(65% 0 10% 0);
+    transform: translateX(0);
+  }
+  83% {
+    clip-path: inset(55% 0 20% 0);
+    transform: translateX(4px) skewX(4deg);
+  }
+  85% {
+    clip-path: inset(30% 0 55% 0);
+    transform: translateX(-3px);
+  }
+  87% {
+    clip-path: inset(65% 0 10% 0);
+    transform: translateX(0);
+  }
+}
+
+/* CORRUPT: constantly changing unreadable characters */
 
 .fx-corrupt {
   display: inline-block;
-  color: #8aff8a;
-  text-shadow: 0 0 5px #00ff55;
+  color: #a4ffad;
   font-family: monospace;
-  animation: corrupt-flicker 0.12s infinite;
+  text-shadow:
+    0 0 3px #00ff55,
+    0 0 8px rgba(0, 255, 85, 0.5);
+  animation: none !important;
 }
 
-@keyframes corrupt-flicker {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.55; }
-}
+/* REDACT: permanent black classification bar */
 
 .fx-redact {
   position: relative;
   display: inline-block;
-  color: transparent;
-  background: #050505;
-  min-width: 2em;
+  color: transparent !important;
+  background: #000 !important;
+  text-shadow: none !important;
+  border-radius: 1px;
   user-select: none;
-  border-radius: 2px;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
-.fx-redact-hover {
-  cursor: pointer;
+.fx-redact::before,
+.fx-redact::after {
+  display: none !important;
 }
 
-.fx-redact-hover:hover {
-  color: #8aff8a;
-  background: transparent;
-  text-shadow: 0 0 5px #00ff55;
-  user-select: text;
+.fx-redact:hover {
+  color: transparent !important;
+  background: #000 !important;
 }
+
+/* FLIP */
 
 .fx-flip {
   display: inline-block;
   transform: rotate(180deg);
 }
+
+/* SHAKE: only this effect shakes */
 
 .fx-shake {
   display: inline-block;
@@ -366,6 +435,8 @@ button:hover, button:focus-visible {
   100% { transform: translate(0, 0); }
 }
 
+/* BLINK */
+
 .fx-blink {
   animation: archive-blink 1.2s steps(2, start) infinite;
 }
@@ -374,6 +445,8 @@ button:hover, button:focus-visible {
   to { visibility: hidden; }
 }
 
+/* BIG */
+
 .fx-big {
   display: inline-block;
   font-size: 1.8em;
@@ -381,6 +454,8 @@ button:hover, button:focus-visible {
   letter-spacing: 0.08em;
   text-shadow: 0 0 8px currentColor;
 }
+
+/* COLORS */
 
 .color-red {
   color: #ff3333;
@@ -398,13 +473,15 @@ button:hover, button:focus-visible {
 }
 
 .color-white {
-  color: #ffffff;
-  text-shadow: 0 0 8px #ffffff;
+  color: #fff;
+  text-shadow: 0 0 8px #fff;
 }
 
 .color-dim {
   color: rgba(75, 145, 105, 0.48);
 }
+
+/* TYPOGRAPHY */
 
 .fx-bold {
   font-weight: 900;
@@ -421,12 +498,31 @@ button:hover, button:focus-visible {
   text-decoration-color: #ff3333;
 }
 
-/* Accessibility: respect reduced-motion preferences. */
+/* REDUCED MOTION */
+
 @media (prefers-reduced-motion: reduce) {
-  .fx-glitch,
-  .fx-corrupt,
+  .fx-glitch::before,
+  .fx-glitch::after,
   .fx-shake,
   .fx-blink {
-    animation: none;
+    animation: none !important;
   }
+}
+.fx-redact {
+  position: relative;
+  background: #000 !important;
+  color: transparent !important;
+}
+
+.fx-redact * {
+  visibility: hidden !important;
+}
+
+.fx-redact::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #000;
+  z-index: 999;
+  pointer-events: none;
 }
