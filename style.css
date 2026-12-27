@@ -301,80 +301,63 @@ button:hover, button:focus-visible {
 
 /* GLITCH: RGB separation + digital slices */
 
-.fx-glitch {
-  position: relative;
+/* =========================================================
+   COLOR INHERITANCE FIX
+   ========================================================= */
+
+/* Effects must inherit their parent's color. */
+
+.fx-glitch,
+.fx-jitter,
+.fx-corrupt,
+.fx-shake,
+.fx-flip,
+.fx-blink,
+.fx-big,
+.fx-bold {
+  color: inherit;
+}
+
+/* Corruption keeps the original accent color. */
+
+.fx-corrupt {
   display: inline-block;
-  color: #eaffed;
-  text-shadow: 0 0 2px #fff;
-  isolation: isolate;
+  font-family: monospace;
+  text-shadow: 0 0 4px currentColor;
+  animation: none !important;
 }
 
-.fx-glitch::before,
-.fx-glitch::after {
-  content: attr(data-text);
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  pointer-events: none;
-  background: transparent;
+/* Bold also inherits its parent's color. */
+
+.fx-bold {
+  font-weight: 900;
+  text-shadow: 0 0 8px currentColor;
 }
 
-.fx-glitch::before {
-  color: #ff1744;
-  text-shadow: -2px 0 #ff1744;
-  clip-path: inset(10% 0 75% 0);
-  animation: glitch-red 1.7s steps(1, end) infinite;
+/* Color markers */
+
+.color-red {
+  color: #ff3333;
+  text-shadow: 0 0 7px #ff0000;
 }
 
-.fx-glitch::after {
-  color: #00eaff;
-  text-shadow: 2px 0 #00eaff;
-  clip-path: inset(65% 0 10% 0);
-  animation: glitch-cyan 1.3s steps(1, end) infinite;
+.color-pink {
+  color: #ff80cf;
+  text-shadow: 0 0 7px #ff35ae;
 }
 
-@keyframes glitch-red {
-  0%, 88%, 100% {
-    clip-path: inset(10% 0 75% 0);
-    transform: translateX(0);
-  }
-  89% {
-    clip-path: inset(15% 0 70% 0);
-    transform: translateX(-4px) skewX(-5deg);
-  }
-  90% {
-    clip-path: inset(45% 0 40% 0);
-    transform: translateX(3px);
-  }
-  92% {
-    clip-path: inset(5% 0 85% 0);
-    transform: translateX(-2px);
-  }
-  94% {
-    clip-path: inset(10% 0 75% 0);
-    transform: translateX(0);
-  }
+.color-yellow {
+  color: #ffd166;
+  text-shadow: 0 0 7px #ffb000;
 }
 
-@keyframes glitch-cyan {
-  0%, 82%, 100% {
-    clip-path: inset(65% 0 10% 0);
-    transform: translateX(0);
-  }
-  83% {
-    clip-path: inset(55% 0 20% 0);
-    transform: translateX(4px) skewX(4deg);
-  }
-  85% {
-    clip-path: inset(30% 0 55% 0);
-    transform: translateX(-3px);
-  }
-  87% {
-    clip-path: inset(65% 0 10% 0);
-    transform: translateX(0);
-  }
+.color-white {
+  color: #ffffff;
+  text-shadow: 0 0 8px #ffffff;
+}
+
+.color-dim {
+  color: rgba(75, 145, 105, 0.48);
 }
 
 /* CORRUPT: constantly changing unreadable characters */
@@ -525,4 +508,154 @@ button:hover, button:focus-visible {
   background: #000;
   z-index: 999;
   pointer-events: none;
+}
+
+
+/* =========================================================
+   GLITCHCORE — RGB CHANNEL SPLIT
+   ========================================================= */
+
+:root {
+  --ink: currentColor;
+  --ink-2: #FF4FD8;
+  --ink-3: #4FF8FF;
+}
+
+.fx-glitch {
+  position: relative;
+  display: inline-block;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  isolation: isolate;
+}
+
+.fx-glitch::before,
+.fx-glitch::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: hidden;
+  white-space: pre;
+}
+
+.fx-glitch::before {
+  color: var(--ink-2);
+  clip-path: inset(0 0 55% 0);
+  animation: fx-glitch-a 2.6s steps(1) infinite;
+}
+
+.fx-glitch::after {
+  color: var(--ink-3);
+  clip-path: inset(45% 0 0 0);
+  animation: fx-glitch-b 2.6s steps(1) infinite;
+}
+
+@keyframes fx-glitch-a {
+  0%, 12%, 20%, 55%, 100% {
+    transform: translate(0);
+    opacity: 0;
+  }
+
+  13% {
+    transform: translate(-5px, -2px);
+    opacity: .9;
+  }
+
+  16% {
+    transform: translate(4px, 1px);
+    opacity: .9;
+  }
+
+  48% {
+    transform: translate(-3px, 2px);
+    opacity: .9;
+  }
+
+  51% {
+    transform: translate(2px, -1px);
+    opacity: .9;
+  }
+}
+
+@keyframes fx-glitch-b {
+  0%, 14%, 22%, 60%, 100% {
+    transform: translate(0);
+    opacity: 0;
+  }
+
+  15% {
+    transform: translate(5px, 2px);
+    opacity: .9;
+  }
+
+  18% {
+    transform: translate(-4px, -1px);
+    opacity: .9;
+  }
+
+  52% {
+    transform: translate(3px, -2px);
+    opacity: .9;
+  }
+
+  56% {
+    transform: translate(-2px, 1px);
+    opacity: .9;
+  }
+}
+
+/* =========================================================
+   JITTERBUG — ANALOGUE INTERFERENCE
+   ========================================================= */
+
+.fx-jitter {
+  display: inline-block;
+  position: relative;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  animation: fx-jitter 1.9s steps(1) infinite;
+}
+
+@keyframes fx-jitter {
+  0%, 7%, 15%, 55%, 100% {
+    transform: none;
+    opacity: 1;
+  }
+
+  8% {
+    transform: skewX(-14deg) translateX(-4px);
+  }
+
+  10% {
+    transform: skewX(10deg) translateX(3px);
+  }
+
+  12% {
+    transform: translateY(-3px);
+    opacity: .6;
+  }
+
+  46% {
+    transform: skewX(8deg);
+  }
+
+  48% {
+    transform: skewX(-6deg) translateY(2px);
+    opacity: .75;
+  }
+
+  50% {
+    transform: translateX(2px);
+  }
 }

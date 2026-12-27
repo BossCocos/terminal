@@ -143,6 +143,7 @@ const sleep = ms =>
 
 const EFFECT_CLASSES = {
   glitch: "fx-glitch",
+  jitter: "fx-jitter",
   corrupt: "fx-corrupt",
   redact: "fx-redact",
   hide: "fx-redact",
@@ -161,10 +162,10 @@ const COLOR_CLASSES = {
 };
 
 const CORRUPT_CHARS =
-  "█▓▒░#@$%&ЖЖЖѪѬѮ⟁⧫⍟※⌘";
+  "█▓▒░#@$%&ѪѬѮ⟁⧫⍟※⌘";
 
 const MARKER_PATTERN =
-  /-wait:\d+-|-(?:glitch|corrupt|redact|hide|flip|shake|blink|big|slow|fast)-|=(?:red|pink|yellow|white|dim)=|\*|_|~/g;
+  /-wait:\d+-|-(?:glitch|jitter|corrupt|redact|hide|flip|shake|blink|big|slow|fast)-|=(?:red|pink|yellow|white|dim)=|\*|_|~/g;
 
 /* =========================================================
    1. RECURSIVE MARKER PARSER
