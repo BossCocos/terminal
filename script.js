@@ -129,11 +129,214 @@ let finaleUnlocked = false;
 function show(id) { $(id).classList.remove("hidden"); }
 function hide(id) { $(id).classList.add("hidden"); }
 
+
+// =========================================================
+// ARCHIVE TEXT ENGINE — MARKUP + ANIMATIONS
+// =========================================================
+
+const TEXT_EFFECTS = {
+  glitch: "fx-glitch",
+  corrupt: "fx-corrupt",
+  redact: "fx-redact",
+  hide: "fx-redact",
+  flip: "fx-flip",
+  shake: "fx-shake",
+  blink: "fx-blink",
+  big: "fx-big"
+};
+
+const TEXT_COLORS = {
+  red: "color-red",
+  pink: "color-pink",
+  yellow: "color-yellow",
+  white: "color-white",
+  dim: "color-dim"
+};
+
+const CORRUPT_CHARS = "█▓▒░#@$%&ЖЖЖѪѬѮ";
+
+const sleep = ms =>
+  new Promise(resolve => setTimeout(resolve, ms));
+
+function createMarkedText(text, options = {}) {
+  const fragment = document.createDocumentFragment();
+
+  const input = String(text ?? "");
+
+  const pattern =
+  /-wait:(\d+)-|-(glitch|corrupt|redact|hide|flip|shake|blink|big)-([\s\S]*?)-\2-|=(red|pink|yellow|white|dim)=([\s\S]*?)=\4=|\*([^*]+)\*|_([^_]+)_|~([^~]+)~|-(slow|fast)-([\s\S]*?)-\9-/g;
+
+  const tokens = [];
+  let lastIndex = 0;
+  let match;
+
+  while ((match = pattern.exec(input)) !== null) {
+    if (match.index > lastIndex) {
+      tokens.push({
+        type: "text",
+        value: input.slice(lastIndex, match.index)
+      });
+    }
+
+    if (match[1] !== undefined) {
+      tokens.push({
+        type: "wait",
+        value: Number(match[1])
+      });
+    } else if (match[9] !== undefined) {
+      tokens.push({
+        type: "speed",
+        name: match[9],
+        value: match[10]
+      });
+    } else if (match[2] !== undefined) {
+      tokens.push({
+        type: "effect",
+        name: match[2],
+        value: match[3]
+      });
+    } else if (match[4] !== undefined) {
+      tokens.push({
+        type: "color",
+        name: match[4],
+        value: match[5]
+      });
+    } else if (match[6] !== undefined) {
+      tokens.push({ type: "bold", value: match[6] });
+    } else if (match[7] !== undefined) {
+      tokens.push({ type: "italic", value: match[7] });
+    } else {
+      tokens.push({ type: "strike", value: match[8] });
+    }
+
+    lastIndex = pattern.lastIndex;
+  }
+
+  if (lastIndex < input.length) {
+    tokens.push({
+      type: "text",
+      value: input.slice(lastIndex)
+    });
+  }
+
+  return { fragment, tokens };
+}
+
+async function renderMarkedText(container, text, options = {}) {
+  const { tokens } = createMarkedText(text);
+  const animate = options.animate !== false;
+  const defaultDelay = options.delay ?? 0;
+
+  for (const token of tokens) {
+    if (token.type === "wait") {
+      if (animate) await sleep(Math.min(token.value, 30000));
+      continue;
+    }
+    if (token.type === "speed") {
+      if (token.name === "fast") {
+        container.appendChild(document.createTextNode(token.value));
+      } else {
+        for (const char of token.value) {
+          container.appendChild(document.createTextNode(char));
+
+          if (animate) await sleep(90);
+        }
+      }
+      continue;
+    }
+    if (token.type === "text") {
+      container.appendChild(document.createTextNode(token.value));
+      if (animate && defaultDelay > 0) {
+        await sleep(defaultDelay);
+      }
+      continue;
+    }
+
+    const element = document.createElement("span");
+    let value = token.value;
+
+    if (token.type === "effect") {
+      element.classList.add(TEXT_EFFECTS[token.name]);
+
+      if (token.name === "corrupt") {
+        element.dataset.original = value;
+        element.textContent = value;
+        container.appendChild(element);
+
+        if (animate) startCorruption(element);
+        continue;
+      }
+
+      if (token.name === "redact" || token.name === "hide") {
+        element.classList.add("fx-redact-hover");
+      }
+    }
+
+    if (token.type === "color") {
+      element.classList.add(TEXT_COLORS[token.name]);
+    }
+
+    if (token.type === "bold") {
+      element.classList.add("fx-bold");
+    }
+
+    if (token.type === "italic") {
+      element.classList.add("fx-italic");
+    }
+
+    if (token.type === "strike") {
+      element.classList.add("fx-strike");
+    }
+
+    element.textContent = value;
+    container.appendChild(element);
+  }
+}
+
+// =========================================================
+// LIVE CORRUPTION
+// =========================================================
+
+function startCorruption(element) {
+  const original = element.dataset.original || "";
+  let counter = 0;
+
+  const corrupt = () => {
+    if (!element.isConnected) return;
+
+    counter++;
+
+    element.textContent = [...original].map(char => {
+      if (char === " ") return " ";
+
+      return Math.random() < 0.65
+        ? CORRUPT_CHARS[
+            Math.floor(Math.random() * CORRUPT_CHARS.length)
+          ]
+        : char;
+    }).join("");
+
+    if (counter < 100000) {
+      element._corruptTimer = setTimeout(corrupt, 100 + Math.random() * 180);
+    }
+  };
+
+  corrupt();
+}
+
+
+
 function printLine(text = "", type = "") {
   const node = document.createElement("div");
   node.className = "output-line " + type;
-  node.textContent = text;
+
   $("output").appendChild(node);
+
+  renderMarkedText(node, text, {
+    animate: true,
+    delay: 0
+  });
+
   $("output").scrollTop = $("output").scrollHeight;
 }
 
@@ -529,28 +732,40 @@ function setPersonaOptions() {
   nicknameInput.value = currentNickname || "Operator";
 }
 
+
 function renderPost(post) {
   const root = document.createElement("article");
   root.className = "post";
 
   const head = document.createElement("div");
   head.className = "post-head";
-  head.textContent = ".... " + post.nickname + " / " + getArchiveTimestamp(post.created_at);
 
   const body = document.createElement("div");
   body.className = "post-body";
-  body.textContent = post.content;
+
+  renderMarkedText(
+    head,
+    ".... " + post.nickname + " / " +
+    formatMessageDate(post),
+    { animate: false }
+  );
+
+  renderMarkedText(body, post.content, {
+    animate: true
+  });
 
   root.append(head, body);
   $("forum-messages").appendChild(root);
-  $("forum-messages").scrollTop = $("forum-messages").scrollHeight;
+  $("forum-messages").scrollTop =
+    $("forum-messages").scrollHeight;
 }
+
 
 async function refreshForumMessages() {
   const { data, error } = await db
     .from("messages")
-    .select("id,nickname,content,created_at")
-    .order("created_at", { ascending: true })
+    .select("id,nickname,content,created_at,archive_created_at")
+    .order("archive_created_at", { ascending: true })
     .limit(150);
 
   $("forum-messages").replaceChildren();
@@ -676,7 +891,9 @@ function openFinale() {
   FINALE_LINES.forEach((line, index) => {
     const node = document.createElement("div");
     node.className = "finale-line" + (index > 2 ? " distort" : "");
-    node.textContent = line;
+    renderMarkedText(node, line, {
+    animate: true
+    });
     $("finale-output").appendChild(node);
   });
   $("finale-input").focus();
@@ -693,7 +910,11 @@ $("finale-form").addEventListener("submit", e => {
   $("finale-input").value = "";
   const reply = document.createElement("div");
   reply.className = "finale-line distort";
-  reply.textContent = "ENTITY: I can hear you.";
+  renderMarkedText(
+    reply,
+    "ENTITY: =red=I can hear you.=red=",
+    { animate: true }
+  );  
   $("finale-output").appendChild(reply);
 });
 
@@ -701,3 +922,18 @@ $("finale-back").addEventListener("click", () => {
   setScreen("terminal-screen");
   $("command-input").focus();
 });
+
+
+function formatMessageDate(post) {
+  return new Date(
+    post.archive_created_at || post.created_at
+  ).toLocaleString("en-GB", {
+    timeZone: "UTC",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  });
+}

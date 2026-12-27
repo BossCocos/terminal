@@ -293,3 +293,140 @@ button:hover, button:focus-visible {
   .forum-compose textarea, .forum-compose button { grid-column: 1 / -1; }
   .boot-mark { font-size: 12px; }
 }
+
+/* =========================================================
+   ARCHIVE TEXT EFFECTS
+   ========================================================= */
+
+.fx-glitch {
+  display: inline-block;
+  color: #e8eeee;
+  animation: archive-glitch 0.18s infinite;
+  text-shadow: 2px 0 #ff003c, -2px 0 #00eaff;
+}
+
+@keyframes archive-glitch {
+  0% { transform: translate(0); }
+  20% { transform: translate(-2px, 1px); }
+  40% { transform: translate(2px, -1px); }
+  60% { transform: translate(-1px, -2px); }
+  80% { transform: translate(2px, 1px); }
+  100% { transform: translate(0); }
+}
+
+.fx-corrupt {
+  display: inline-block;
+  color: #8aff8a;
+  text-shadow: 0 0 5px #00ff55;
+  font-family: monospace;
+  animation: corrupt-flicker 0.12s infinite;
+}
+
+@keyframes corrupt-flicker {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
+.fx-redact {
+  position: relative;
+  display: inline-block;
+  color: transparent;
+  background: #050505;
+  min-width: 2em;
+  user-select: none;
+  border-radius: 2px;
+}
+
+.fx-redact-hover {
+  cursor: pointer;
+}
+
+.fx-redact-hover:hover {
+  color: #8aff8a;
+  background: transparent;
+  text-shadow: 0 0 5px #00ff55;
+  user-select: text;
+}
+
+.fx-flip {
+  display: inline-block;
+  transform: rotate(180deg);
+}
+
+.fx-shake {
+  display: inline-block;
+  animation: archive-shake 0.09s infinite;
+}
+
+@keyframes archive-shake {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(-2px, 1px); }
+  50% { transform: translate(2px, -1px); }
+  75% { transform: translate(-1px, 2px); }
+  100% { transform: translate(0, 0); }
+}
+
+.fx-blink {
+  animation: archive-blink 1.2s steps(2, start) infinite;
+}
+
+@keyframes archive-blink {
+  to { visibility: hidden; }
+}
+
+.fx-big {
+  display: inline-block;
+  font-size: 1.8em;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 8px currentColor;
+}
+
+.color-red {
+  color: #ff3333;
+  text-shadow: 0 0 7px #ff0000;
+}
+
+.color-pink {
+  color: #ff80cf;
+  text-shadow: 0 0 7px #ff35ae;
+}
+
+.color-yellow {
+  color: #ffd166;
+  text-shadow: 0 0 7px #ffb000;
+}
+
+.color-white {
+  color: #ffffff;
+  text-shadow: 0 0 8px #ffffff;
+}
+
+.color-dim {
+  color: rgba(75, 145, 105, 0.48);
+}
+
+.fx-bold {
+  font-weight: 900;
+  color: #f0fff0;
+  text-shadow: 0 0 8px currentColor;
+}
+
+.fx-italic {
+  font-style: italic;
+}
+
+.fx-strike {
+  text-decoration: line-through;
+  text-decoration-color: #ff3333;
+}
+
+/* Accessibility: respect reduced-motion preferences. */
+@media (prefers-reduced-motion: reduce) {
+  .fx-glitch,
+  .fx-corrupt,
+  .fx-shake,
+  .fx-blink {
+    animation: none;
+  }
+}
