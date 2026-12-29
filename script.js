@@ -14,92 +14,6 @@
    Load Supabase JS v2 BEFORE this script, and load this script with defer
    or immediately before </body>.
 
-   SUPABASE SQL — RUN ONCE IN SUPABASE SQL EDITOR (not in this JS file):
-
-   CREATE TABLE IF NOT EXISTS public.terminal_activity (
-     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-     user_id UUID NOT NULL REFERENCES auth.users(id),
-     event_type TEXT NOT NULL,
-     details JSONB NOT NULL DEFAULT '{}'::jsonb,
-     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-   );
-   ALTER TABLE public.terminal_activity ENABLE ROW LEVEL SECURITY;
-   DROP POLICY IF EXISTS terminal_activity_insert_own ON public.terminal_activity;
-   CREATE POLICY terminal_activity_insert_own ON public.terminal_activity
-     FOR INSERT TO authenticated WITH CHECK (user_id = auth.uid());
-   DROP POLICY IF EXISTS terminal_activity_select_admin ON public.terminal_activity;
-   CREATE POLICY terminal_activity_select_admin ON public.terminal_activity
-     FOR SELECT TO authenticated
-     USING (lower(coalesce(auth.jwt() ->> 'email', '')) = lower('booscocos2@gmail.com'));
-   GRANT USAGE ON SCHEMA public TO authenticated;
-   GRANT SELECT, INSERT ON public.terminal_activity TO authenticated;
-   GRANT USAGE, SELECT ON SEQUENCE public.terminal_activity_id_seq TO authenticated;
-
-   CREATE TABLE IF NOT EXISTS public.finale_messages (
-     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-     user_id UUID NOT NULL REFERENCES auth.users(id),
-     sender_name TEXT NOT NULL,
-     sender_role TEXT NOT NULL CHECK (sender_role IN ('player', 'entity')),
-     content TEXT NOT NULL CHECK (length(content) BETWEEN 1 AND 4000),
-     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-   );
-   ALTER TABLE public.finale_messages ENABLE ROW LEVEL SECURITY;
-   DROP POLICY IF EXISTS finale_messages_read_auth ON public.finale_messages;
-   CREATE POLICY finale_messages_read_auth ON public.finale_messages
-     FOR SELECT TO authenticated USING (true);
-   DROP POLICY IF EXISTS finale_messages_insert_player ON public.finale_messages;
-   CREATE POLICY finale_messages_insert_player ON public.finale_messages
-     FOR INSERT TO authenticated WITH CHECK (
-       user_id = auth.uid() AND sender_role = 'player'
-     );
-   DROP POLICY IF EXISTS finale_messages_insert_admin_entity ON public.finale_messages;
-   CREATE POLICY finale_messages_insert_admin_entity ON public.finale_messages
-     FOR INSERT TO authenticated WITH CHECK (
-       user_id = auth.uid() AND sender_role = 'entity'
-       AND lower(coalesce(auth.jwt() ->> 'email', '')) = lower('booscocos2@gmail.com')
-       AND length(sender_name) BETWEEN 1 AND 80
-     );
-   GRANT SELECT, INSERT ON public.finale_messages TO authenticated;
-   GRANT USAGE, SELECT ON SEQUENCE public.finale_messages_id_seq TO authenticated;
-
-   CREATE TABLE IF NOT EXISTS public.finale_control (
-     id INTEGER PRIMARY KEY CHECK (id = 1),
-     status TEXT NOT NULL DEFAULT 'idle'
-       CHECK (status IN ('idle', 'active', 'ending')),
-     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-   );
-   INSERT INTO public.finale_control (id, status)
-     VALUES (1, 'idle') ON CONFLICT (id) DO NOTHING;
-   ALTER TABLE public.finale_control ENABLE ROW LEVEL SECURITY;
-   DROP POLICY IF EXISTS finale_control_read_auth ON public.finale_control;
-   CREATE POLICY finale_control_read_auth ON public.finale_control
-     FOR SELECT TO authenticated USING (true);
-   DROP POLICY IF EXISTS finale_control_update_admin ON public.finale_control;
-   CREATE POLICY finale_control_update_admin ON public.finale_control
-     FOR UPDATE TO authenticated
-     USING (lower(coalesce(auth.jwt() ->> 'email', '')) = lower('booscocos2@gmail.com'))
-     WITH CHECK (lower(coalesce(auth.jwt() ->> 'email', '')) = lower('booscocos2@gmail.com'));
-   GRANT SELECT, UPDATE ON public.finale_control TO authenticated;
-
-   -- Add the new tables to Supabase Realtime only if not already present.
-   DO $$ BEGIN
-     IF NOT EXISTS (SELECT 1 FROM pg_publication_tables
-       WHERE pubname = 'supabase_realtime' AND schemaname = 'public'
-       AND tablename = 'terminal_activity') THEN
-       ALTER PUBLICATION supabase_realtime ADD TABLE public.terminal_activity;
-     END IF;
-     IF NOT EXISTS (SELECT 1 FROM pg_publication_tables
-       WHERE pubname = 'supabase_realtime' AND schemaname = 'public'
-       AND tablename = 'finale_messages') THEN
-       ALTER PUBLICATION supabase_realtime ADD TABLE public.finale_messages;
-     END IF;
-     IF NOT EXISTS (SELECT 1 FROM pg_publication_tables
-       WHERE pubname = 'supabase_realtime' AND schemaname = 'public'
-       AND tablename = 'finale_control') THEN
-       ALTER PUBLICATION supabase_realtime ADD TABLE public.finale_control;
-     END IF;
-   END $$;
-
    IMPORTANT SECURITY NOTE:
    - The anon/publishable key is intended for browser use; NEVER put service_role here.
    - FILES and secret keys below are client-side story configuration, not real
@@ -211,6 +125,157 @@ const FILES = {
       " ",
       "RECOVERY ERROR: 7 BLOCKS MISSING",
       "///// END OF RECOVERED DATA /////"
+    ]
+  },
+  "exploration.log": {
+  visible: true,
+  glitch: false,
+  sequential: true,
+  secret: null,
+  content: [
+    "-wait:1000-RECOVERED EXPLORATION LOG // ENTITY NULL",
+    "LOCATION: LEVEL 404",
+    "EXPLORATION TEAM: SENIOR ARCHIVIST A. RIVER",
+    "DATE: [DATA LOST]",
+    "",
+    "-wait:2000-///// BEGIN LOG /////",
+    "",
+    "-slow-[Muffled scraping.]-slow-",
+    "",
+    "River:-slow- ...rolling.-slow-",
+    "River:-slow- This is Senior Archivist A. River, currently on Level 4, recording for the M.E.G.-slow-",
+    "River:-slow- I'm going to perform a controlled clip into Level 404.-slow-",
+    "River:-slow- This audio is streaming back to my workstation, so if I don't make it back, uh...-slow-",
+    "-wait:5000-[Pause.]",
+    "River:-slow- Kat can archive it for me, yeah?-slow-",
+    "River:-slow- Kat, if you're listening, I...-slow-",
+    "-wait:5000-[Pause.]",
+    "River:-slow- ...no, I'll tell you that off the record.-slow-",
+    "River:-slow- Just keep me in your thoughts, okay?-slow-",
+    "River:-slow- I'll be thinking about you, too.-slow-",
+    "River:-slow- It keeps me anchored, you know?-slow-",
+    "",
+    "-slow-[Laughter, then a barely audible sigh.]-slow-",
+    "",
+    "-wait:3000-River:-slow- Here goes.-slow-",
+    "",
+    "-wait:5000-[Radio interference.]",
+    "-slow-[Momentary silence as the recording device clips.]-slow-",
+    "",
+    "-wait:5000-[Howling wind is audible.]",
+    "",
+    "River:-slow- ...Oh.-slow-",
+    "",
+    "-wait:3000-River:-slow- Oh, it's...-slow-",
+    "",
+    "-slow--jitter-[Choked laughter.]-jitter--slow-",
+    "",
+    "-wait:5000-River:-slow--jitter- ...hello again, _my love._-jitter--slow-",
+    "",
+    "-wait:5000-[WARNING: AUDIO ANOMALY DETECTED]",
+    "",
+    "-corrupt-I dont want you to see this-corrupt-",
+    "",
+    "-wait:5000--slow-This audio recording has been encrypted; please type DECRYPT NULL to decrypt this file.-slow-"
+  ]
+},
+"entity-null-404.log": {
+  visible: false,
+  glitch: true,
+  sequential: true,
+  secret: "NULL",
+  content: [
+    "-wait:5000-River:-slow--jitter- ...hello again, _my love._-jitter--slow-",
+    "",
+    "-wait:5000-[WARNING: AUDIO ANOMALY DETECTED]",
+    "-slow-[ORIGINAL AUDIO IRRETRIEVABLE]-slow-",
+    "-slow-[AUDITORY HALLUCINATION TRANSCRIPT FOLLOWS]-slow-",
+    "",
+    "-wait:5000-=pink=-slow-dance with me-slow-=pink=",
+    "",
+    "-wait:3000-=pink=-slow-dance with me, darling, i miss you-slow-=pink=",
+    "",
+    "-wait:5000-=pink=-slow-it seems-slow-=pink=",
+    "",
+    "=pink=-slow-it seems there are still things you need to learn about the world, little ones.-slow-=pink=",
+    "",
+    "=pink=-slow-silly chittering people worrying yourselves to death in a damp attic.-slow-=pink=",
+    "",
+    "-wait:3000-=pink=-slow-every human being has been fundamentally broken, you see.-slow-=pink=",
+    "",
+    "=pink=-slow-never in the course of history has there been a single person left unscathed by the suffocating experience of being alive.-slow-=pink=",
+    "",
+    "-wait:3000-=pink=-slow-no one is happy.-slow-=pink=",
+    "",
+    "=pink=-slow-we all miss someone desperately, sucking a hole in our hearts, don't we?-slow-=pink=",
+    "",
+    "-wait:5000-=pink=-slow-don't you have someone you miss, dear listener?-slow-=pink=",
+    "",
+    "=pink=-slow-family, or a companion, or a lover.-slow-=pink=",
+    "",
+    "=pink=-slow-earthly comforts, sunlight, fresh air.-slow-=pink=",
+    "",
+    "-wait:5000-=pink=-slow-but you've all forgotten me.-slow-=pink=",
+    "",
+    "=pink=-slow-in your silly pursuits of temporary happiness, you've left me behind.-slow-=pink=",
+    "",
+    "-wait:3000-=pink=-slow-and oh! how i drown in the unshed tears!-slow-=pink=",
+    "",
+    "-wait:5000-=pink=-slow-but don't worry, my darling, i still love you.-slow-=pink=",
+    "",
+    "=pink=-slow-i created this place so i can finally hold you in my embrace.-slow-=pink=",
+    "",
+    "-wait:5000-=pink=-slow-won't you remember?-slow-=pink=",
+    "",
+    "-wait:5000-=pink=-slow-won't you come home?-slow-=pink=",
+    "",
+    "-wait:5000--slow-[Distant muttering.]-slow-",
+    "",
+    "-slow-[Radio interference.]-slow-",
+    "",
+    "-wait:3000-[Sound of breaking glass.]",
+    "-slow-[Muttering becomes recognizable as speech.]-slow-",
+    "",
+    "River:-slow- ...body.-slow-",
+    "-wait:2000-River:-slow- Burn my fucking body.-slow-",
+    "-wait:1000-River:-slow- Burn my fucking body.-slow-",
+    "-wait:1000-River:-slow--jitter- BURN MY FUCKING BODY.-jitter--slow-",
+    "",
+    "-wait:5000-[RADIO INTERFERENCE]",
+    "-slow-[SIGNAL CORRUPTED]-slow-",
+    "-slow-[REMAINDER OF RECORDING UNINTELLIGIBLE]-slow-",
+    "",
+    "-wait:5000-///// END LOG /////",
+    "",
+    "-wait:3000-[POST-RECOVERY REPORT]",
+    "SUBJECT: A. RIVER",
+    "STATUS: RECOVERED FROM LEVEL 4",
+    "TIME SINCE TRANSMISSION: 6 HOURS",
+    "CONDITION: CATATONIC",
+    "",
+    "-wait:3000-[ADDITIONAL DATA RECOVERED]",
+    "",
+    "=pink=-slow-I made it back in one piece.-slow-=pink=",
+    "",
+    "-wait:3000-=pink=-slow-I think.-slow-=pink=",
+    "",
+    "=pink=-slow-I saw her there.-slow-=pink=",
+    "",
+    "-wait:5000-=pink=-slow-I miss her.-slow-=pink=",
+    "",
+    "=pink=-slow-More than anything.-slow-=pink=",
+    "",
+    "=pink=-slow-I don't even remember who she is.-slow-=pink=",
+    "",
+    "-wait:5000-=pink=-slow-Something's wrong.-slow-=pink=",
+    "",
+    "-wait:5000-=pink=-slow-her name is Nostalgi Gaius.-slow-=pink=",
+    "",
+    "-wait:5000-=pink=-slow-that's all i remember-slow-=pink=",
+    "",
+    "-wait:5000-[END OF RECOVERED DATA]",
+    "",
+    "=pink=-slow-///// won't you come home? /////-slow-=pink="
     ]
   },
   "draft_unsent.txt": {
