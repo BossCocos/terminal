@@ -1,27 +1,130 @@
-/* =========================================================
-   ARCHIVE TERMINAL - QUICK CONFIGURATION
-   ---------------------------------------------------------
-   1) Create two Supabase Auth users.
-   2) Set each user's password to the full access key you give them.
-   3) Put their email addresses below.
-   4) Paste your Supabase URL and anon/public key.
-   Never put a Supabase service_role key in this file.
-========================================================= */
+/* ============================================================================
+   ARCHIVE TERMINAL — CONSOLIDATED SCRIPT
+   Replace the previous JavaScript with this file.
 
+   REQUIRED EXISTING HTML IDS:
+   login-screen, access-key, login-error, login-button,
+   terminal-screen, system-status, session-label, prompt,
+   output, command-form, command-input,
+   forum-screen, forum-messages, forum-nickname, forum-persona,
+   forum-send, forum-input, forum-close,
+   finale-screen (may be empty; its contents are created here),
+   recording (audio element; optional).
+
+   Load Supabase JS v2 BEFORE this script, and load this script with defer
+   or immediately before </body>.
+
+   SUPABASE SQL — RUN ONCE IN SUPABASE SQL EDITOR (not in this JS file):
+
+   CREATE TABLE IF NOT EXISTS public.terminal_activity (
+     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+     user_id UUID NOT NULL REFERENCES auth.users(id),
+     event_type TEXT NOT NULL,
+     details JSONB NOT NULL DEFAULT '{}'::jsonb,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   );
+   ALTER TABLE public.terminal_activity ENABLE ROW LEVEL SECURITY;
+   DROP POLICY IF EXISTS terminal_activity_insert_own ON public.terminal_activity;
+   CREATE POLICY terminal_activity_insert_own ON public.terminal_activity
+     FOR INSERT TO authenticated WITH CHECK (user_id = auth.uid());
+   DROP POLICY IF EXISTS terminal_activity_select_admin ON public.terminal_activity;
+   CREATE POLICY terminal_activity_select_admin ON public.terminal_activity
+     FOR SELECT TO authenticated
+     USING (lower(coalesce(auth.jwt() ->> 'email', '')) = lower('booscocos2@gmail.com'));
+   GRANT USAGE ON SCHEMA public TO authenticated;
+   GRANT SELECT, INSERT ON public.terminal_activity TO authenticated;
+   GRANT USAGE, SELECT ON SEQUENCE public.terminal_activity_id_seq TO authenticated;
+
+   CREATE TABLE IF NOT EXISTS public.finale_messages (
+     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+     user_id UUID NOT NULL REFERENCES auth.users(id),
+     sender_name TEXT NOT NULL,
+     sender_role TEXT NOT NULL CHECK (sender_role IN ('player', 'entity')),
+     content TEXT NOT NULL CHECK (length(content) BETWEEN 1 AND 4000),
+     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   );
+   ALTER TABLE public.finale_messages ENABLE ROW LEVEL SECURITY;
+   DROP POLICY IF EXISTS finale_messages_read_auth ON public.finale_messages;
+   CREATE POLICY finale_messages_read_auth ON public.finale_messages
+     FOR SELECT TO authenticated USING (true);
+   DROP POLICY IF EXISTS finale_messages_insert_player ON public.finale_messages;
+   CREATE POLICY finale_messages_insert_player ON public.finale_messages
+     FOR INSERT TO authenticated WITH CHECK (
+       user_id = auth.uid() AND sender_role = 'player'
+     );
+   DROP POLICY IF EXISTS finale_messages_insert_admin_entity ON public.finale_messages;
+   CREATE POLICY finale_messages_insert_admin_entity ON public.finale_messages
+     FOR INSERT TO authenticated WITH CHECK (
+       user_id = auth.uid() AND sender_role = 'entity'
+       AND lower(coalesce(auth.jwt() ->> 'email', '')) = lower('booscocos2@gmail.com')
+       AND length(sender_name) BETWEEN 1 AND 80
+     );
+   GRANT SELECT, INSERT ON public.finale_messages TO authenticated;
+   GRANT USAGE, SELECT ON SEQUENCE public.finale_messages_id_seq TO authenticated;
+
+   CREATE TABLE IF NOT EXISTS public.finale_control (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     status TEXT NOT NULL DEFAULT 'idle'
+       CHECK (status IN ('idle', 'active', 'ending')),
+     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+   );
+   INSERT INTO public.finale_control (id, status)
+     VALUES (1, 'idle') ON CONFLICT (id) DO NOTHING;
+   ALTER TABLE public.finale_control ENABLE ROW LEVEL SECURITY;
+   DROP POLICY IF EXISTS finale_control_read_auth ON public.finale_control;
+   CREATE POLICY finale_control_read_auth ON public.finale_control
+     FOR SELECT TO authenticated USING (true);
+   DROP POLICY IF EXISTS finale_control_update_admin ON public.finale_control;
+   CREATE POLICY finale_control_update_admin ON public.finale_control
+     FOR UPDATE TO authenticated
+     USING (lower(coalesce(auth.jwt() ->> 'email', '')) = lower('booscocos2@gmail.com'))
+     WITH CHECK (lower(coalesce(auth.jwt() ->> 'email', '')) = lower('booscocos2@gmail.com'));
+   GRANT SELECT, UPDATE ON public.finale_control TO authenticated;
+
+   -- Add the new tables to Supabase Realtime only if not already present.
+   DO $$ BEGIN
+     IF NOT EXISTS (SELECT 1 FROM pg_publication_tables
+       WHERE pubname = 'supabase_realtime' AND schemaname = 'public'
+       AND tablename = 'terminal_activity') THEN
+       ALTER PUBLICATION supabase_realtime ADD TABLE public.terminal_activity;
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_publication_tables
+       WHERE pubname = 'supabase_realtime' AND schemaname = 'public'
+       AND tablename = 'finale_messages') THEN
+       ALTER PUBLICATION supabase_realtime ADD TABLE public.finale_messages;
+     END IF;
+     IF NOT EXISTS (SELECT 1 FROM pg_publication_tables
+       WHERE pubname = 'supabase_realtime' AND schemaname = 'public'
+       AND tablename = 'finale_control') THEN
+       ALTER PUBLICATION supabase_realtime ADD TABLE public.finale_control;
+     END IF;
+   END $$;
+
+   IMPORTANT SECURITY NOTE:
+   - The anon/publishable key is intended for browser use; NEVER put service_role here.
+   - FILES and secret keys below are client-side story configuration, not real
+     encryption. Anyone with DevTools can inspect them. Put truly confidential
+     story content behind a server-side/Edge Function check instead.
+   - Admin RLS policies above identify the admin by the configured admin email.
+   ============================================================================ */
+
+"use strict";
+
+/* ============================ CONFIGURATION ============================== */
 const CONFIG = {
   supabaseUrl: "https://qqgkskvjjctwsvubtgzk.supabase.co",
   supabaseAnonKey: "sb_publishable_mYvkOUuYUhbCqm_SbV5YOg_xLKmTw4w",
-
-  // Access keys are NOT stored here. The prefix selects the Supabase account.
-  // Example player key: PLAYER-your-secret-key
-  // Example admin key:  ENTITY-your-private-key
-  playerEmail: "player@example.com", // Must match the PLAYER user in Supabase Auth
+  playerEmail: "player@example.com",
   adminEmail: "booscocos2@gmail.com",
   playerNickname: "Noa_6854",
   initialArchiveTime: "2019-06-14T21:43:00.000Z",
-
   decryptCode: "CHANGE_THIS_DECRYPT_CODE",
-  recordingPath: "assets/audio/recording.mp3"
+  recordingPath: "assets/audio/recording.mp3",
+  typewriterDelay: 90,
+  endingLineDuration: 10000,
+  endingFinalFadeDuration: 20000,
+  activityHistoryLimit: 50,
+  finaleHistoryLimit: 300
 };
 
 const INTRO_TEXT = [
@@ -41,11 +144,17 @@ const INTRO_TEXT = [
   " "
 ];
 
-// Add / edit your story files here.
-// Use glitch: true to apply the animated corrupted-text effect.
+// File settings:
+// visible: false => hidden from LS until its secret is decrypted.
+// secret: null => no key required; secret: "KEY" => DECRYPT KEY required.
+// sequential: true => finish each line before starting the next.
+// glitch: true => apply digital glitch to each line.
 const FILES = {
   "readme.txt": {
+    visible: true,
     glitch: false,
+    sequential: false,
+    secret: null,
     content: [
       "ARCHIVE TERMINAL / README",
       "........................................",
@@ -56,34 +165,39 @@ const FILES = {
       "Try STATUS, then LS."
     ]
   },
-  "interview.txt": {
+  "interview.log": {
+    visible: true,
     glitch: false,
+    sequential: true,
+    secret: null,
     content: [
       "BEGIN LOG",
-      "River:-slow- —mic on…there we go. This is for my file?-slow-",
-      "Overseer-B:-slow- Yeah, just describe yourself and your work.-slow-",
-      "River:-slow- It's not all that big a deal.-slow-",
+      "River:-wait:300--slow- —mic on…there we go. This is for my file?-slow-",
+      "Overseer-B:-wait:300--slow- Yeah, just describe yourself and your work.-slow-",
+      "River:-wait:300--slow- It's not all that big a deal.-slow-",
       "Overseer-B:-slow- Only about sixty-three percent of our database.-slow-",
-      "River: [Laughs]-slow- It's just infrastructure. I'm glad I can still help.-slow-",
+      "River:-wait:300- [Laughs]-wait:300--slow- It's just infrastructure. I'm glad I can still help.-slow-",
       "Overseer-B:-slow- That's right, too… Are you, you know, feeling okay? After 404?-slow-",
       "-wait:2000--slow-...-slow-",
-      "River:-slow- Don't tell anyone. [Laughs] I mean, other than whoever bothers to read my file.-slow-",
-      "Overseer-B:-slow- I won't.-slow-",
-      "River:-wait:2000--slow- [Pause.] I… I don't know. I feel strange. Disconnected, I guess. It's nice being able to take a look at the data I'm working with, but I can't help but feel like it's starting to…-slow-",
+      "River:-wait:300--slow- Don't tell anyone. [Laughs]-wait:300- I mean, other than whoever bothers to read my file.-slow-",
+      "Overseer-B:-fast- I won't.-fast-",
+      "River:-wait:500--slow- [Pause.] I… I don't know. I feel strange. Disconnected, I guess. It's nice being able to take a look at the data I'm working with, but I can't help but feel like it's starting to…-slow-",
       "-wait:2000--slow-...-slow-",
-      "River:-slow- …no, no, I'm okay. I'm okay. I have to keep looking into this. I feel like I'm just on the verge of something big, you know? Something that'll save lives. I have to keep at it just a little longer. I can't let it=pink=—her—=pink=-slow-",
+      "River:-wait:300--slow- …no, no, I'm okay. I'm okay. I have to keep looking into this. I feel like I'm just on the verge of something big, you know? Something that'll save lives. I have to keep at it just a little longer. I can't let it=pink=—her—=pink=-slow-",
       "[the room wavers.]",
       "-wait:2000--slow-...-slow-",
-      "River:-slow- …gh. Sorry. It's fine.-slow-",
-      "Overseer-B:-slow- [Hushed] Just… take care of yourself, okay?-slow-",
-      "River:-slow- Yeah. Thanks, -redact-Kat-redact-.-slow-",
+      "River:-wait:300--slow- …gh. Sorry. It's fine.-slow-",
+      "Overseer-B:-wait:300--slow- [Hushed] Just… take care of yourself, okay?-slow-",
+      "River:-wait:300--slow- Yeah. Thanks, -redact-Kat-redact-.-slow-",
       "-slow-[Both laugh weakly.]-slow-",
       "END LOG"
     ]
   },
-
   "incident_04.log": {
+    visible: false,
     glitch: true,
+    sequential: false,
+    secret: "INCIDENT", // Change this key if you prefer another one.
     content: [
       "RECOVERED LOG // INCIDENT 04",
       "........................................",
@@ -99,10 +213,11 @@ const FILES = {
       "///// END OF RECOVERED DATA /////"
     ]
   },
-  
-
   "draft_unsent.txt": {
+    visible: false,
     glitch: false,
+    sequential: false,
+    secret: "lol",
     content: [
       "DRAFT // NEVER SENT",
       "........................................",
@@ -115,8 +230,6 @@ const FILES = {
   }
 };
 
-// The forum is separate from the Entity finale.
-// Signature is the author's name; POST AS adds an optional role in parentheses.
 const FORUM_PERSONAS = {
   admin: ["Moderator", "Witness", "ArchiveUser", "Researcher", "Unknown"]
 };
@@ -137,11 +250,22 @@ const FINALE_LINES = [
   "-jitter-.... connection unstable ....-jitter-"
 ];
 
-const $ = (id) => document.getElementById(id);
-const supabaseReady =
+// Each non-empty line stays on screen for 10 seconds.
+// The last non-empty line fades away over 20 seconds.
+const ENDING_LINES = FINALE_LINES;
+
+const ENTITY_NAMES = ["ENTITY A", "ENTITY B", "ENTITY C"];
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+const supabaseReady = Boolean(
+  CONFIG.supabaseUrl &&
   CONFIG.supabaseUrl.startsWith("https://") &&
+  CONFIG.supabaseAnonKey &&
   CONFIG.supabaseAnonKey.length > 20 &&
-  window.supabase;
+  window.supabase &&
+  typeof window.supabase.createClient === "function"
+);
 
 const db = supabaseReady
   ? window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseAnonKey)
@@ -151,22 +275,53 @@ let currentUser = null;
 let currentRole = null;
 let currentNickname = CONFIG.playerNickname || "Noa_6854";
 let finaleUnlocked = false;
-
-function show(id) { $(id).classList.remove("hidden"); }
-function hide(id) { $(id).classList.add("hidden"); }
-
-
-
-/* =========================================================
-   ARCHIVE TEXT ENGINE v2
-   Recursive parser + stacked effects + typewriter
-   ========================================================= */
-
 let redactionsUnlocked = false;
+let commandBusy = false;
+let finaleOpening = false;
+let finaleStarted = false;
+let endingRunning = false;
+let currentEntityName = "ENTITY A";
 
-const sleep = ms =>
-  new Promise(resolve => setTimeout(resolve, ms));
+const decryptedFiles = new Set();
+const renderedFinaleMessageIds = new Set();
 
+let archiveClock = {
+  archive_time: CONFIG.initialArchiveTime,
+  real_anchor: new Date().toISOString()
+};
+
+let chatChannel = null;
+let clockChannel = null;
+let activityChannel = null;
+let finaleChannel = null;
+let finaleControlChannel = null;
+
+/* ============================= UTILITIES ================================== */
+function show(id) {
+  const element = $(id);
+  if (element) element.classList.remove("hidden");
+}
+
+function hide(id) {
+  const element = $(id);
+  if (element) element.classList.add("hidden");
+}
+
+function setScreen(screenId) {
+  ["login-screen", "terminal-screen", "forum-screen", "finale-screen"]
+    .forEach(id => hide(id));
+  show(screenId);
+}
+
+function appendText(parent, text) {
+  parent.appendChild(document.createTextNode(String(text)));
+}
+
+function isAdmin() {
+  return currentRole === "admin";
+}
+
+/* =========================== TEXT MARKER ENGINE =========================== */
 const EFFECT_CLASSES = {
   glitch: "fx-glitch",
   jitter: "fx-jitter",
@@ -187,305 +342,156 @@ const COLOR_CLASSES = {
   dim: "color-dim"
 };
 
-const CORRUPT_CHARS =
-  "█⟁▓⛧▒⍟░※☢ ⌘☣▄☠▀⚠▌⛓▐⌬";
-
-const MARKER_PATTERN =
-  /-wait:\d+-|-(?:glitch|jitter|corrupt|redact|hide|flip|shake|blink|big|slow|fast)-|=(?:red|pink|yellow|white|dim)=|\*|_|~/g;
-
-/* =========================================================
-   1. RECURSIVE MARKER PARSER
-   ========================================================= */
+const CORRUPT_CHARS = "█⟁▓⛧▒⍟░※☢⌘☣▄☠▀⚠▌⛓▐⌬";
+const MARKER_PATTERN = /-wait:\d+-|-(?:glitch|jitter|corrupt|redact|hide|flip|shake|blink|big|slow|fast)-|=(?:red|pink|yellow|white|dim)=|\*|_|~/g;
 
 function parseMarkedText(source) {
   source = String(source ?? "");
-
   const result = [];
   let position = 0;
 
   while (position < source.length) {
     MARKER_PATTERN.lastIndex = position;
-
     const match = MARKER_PATTERN.exec(source);
 
     if (!match) {
-      result.push({
-        type: "text",
-        value: source.slice(position)
-      });
+      result.push({ type: "text", value: source.slice(position) });
       break;
     }
 
-    const start = match.index;
+    const markerStart = match.index;
     const marker = match[0];
-
-    if (start > position) {
-      result.push({
-        type: "text",
-        value: source.slice(position, start)
-      });
+    if (markerStart > position) {
+      result.push({ type: "text", value: source.slice(position, markerStart) });
     }
+    position = markerStart + marker.length;
 
-    position = start + marker.length;
-
-    // Pause marker
     if (marker.startsWith("-wait:")) {
-      result.push({
-        type: "wait",
-        value: Number(marker.match(/\d+/)[0])
-      });
+      result.push({ type: "wait", value: Number(marker.match(/\d+/)[0]) });
       continue;
     }
 
     let name;
     let closing;
-
     if (marker.startsWith("=")) {
       name = marker.slice(1, -1);
       closing = marker;
     } else if (marker === "*" || marker === "_" || marker === "~") {
-      name = marker === "*" ? "bold" :
-             marker === "_" ? "italic" : "strike";
+      name = marker === "*" ? "bold" : marker === "_" ? "italic" : "strike";
       closing = marker;
     } else {
       name = marker.slice(1, -1);
       closing = marker;
     }
 
-    const end = source.indexOf(closing, position);
-
-    // Unclosed marker: display it as normal text.
-    if (end === -1) {
-      result.push({
-        type: "text",
-        value: marker
-      });
+    const closingIndex = source.indexOf(closing, position);
+    if (closingIndex === -1) {
+      result.push({ type: "text", value: marker });
       continue;
     }
 
-    const inner = source.slice(position, end);
-
-    result.push({
-      type: "group",
-      name,
-      children: parseMarkedText(inner)
-    });
-
-    position = end + closing.length;
+    const inner = source.slice(position, closingIndex);
+    result.push({ type: "group", name, children: parseMarkedText(inner) });
+    position = closingIndex + closing.length;
   }
 
   return result;
 }
 
-/* =========================================================
-   2. TEXT RENDERER
-   ========================================================= */
-
 function getCharacters(text) {
-  if (typeof Intl.Segmenter === "function") {
-    const segmenter = new Intl.Segmenter(undefined, {
-      granularity: "grapheme"
-    });
-
-    return [...segmenter.segment(text)].map(x => x.segment);
+  if (typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
+    const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    return [...segmenter.segment(text)].map(item => item.segment);
   }
-
   return Array.from(text);
 }
 
 async function renderTextNodes(parent, nodes, options = {}) {
-  const delay = options.delay ?? 0;
+  const delay = Math.max(0, Number(options.delay ?? 0));
   const animate = options.animate !== false;
 
-  for (const node of nodes) {
-
-    // Ordinary text
-    if (node.type === "text") {
-      if (!delay || !animate) {
-        parent.appendChild(
-          document.createTextNode(node.value)
-        );
+  for (const token of nodes) {
+    if (token.type === "text") {
+      const chars = getCharacters(token.value);
+      if (!animate || delay === 0) {
+        appendText(parent, token.value);
       } else {
-        for (const character of getCharacters(node.value)) {
-          parent.appendChild(
-            document.createTextNode(character)
-          );
-
+        for (const character of chars) {
+          appendText(parent, character);
           await sleep(delay);
         }
       }
-
       continue;
     }
 
-    // Pause
-    if (node.type === "wait") {
-      if (animate) {
-        await sleep(Math.min(node.value, 30000));
-      }
+    if (token.type === "wait") {
+      if (animate) await sleep(Math.min(token.value, 30000));
       continue;
     }
 
-    if (node.type !== "group") continue;
+    if (token.type !== "group") continue;
 
     const element = document.createElement("span");
-    const name = node.name;
+    const name = token.name;
+    const childOptions = { ...options };
 
-    let childOptions = { ...options };
+    if (name === "slow") childOptions.delay = CONFIG.typewriterDelay;
+    if (name === "fast") childOptions.delay = 0;
 
-    // Speed controls
-    if (name === "slow") {
-      childOptions.delay = 90;
-    }
+    if (COLOR_CLASSES[name]) element.classList.add(COLOR_CLASSES[name]);
+    if (EFFECT_CLASSES[name]) element.classList.add(EFFECT_CLASSES[name]);
+    if (name === "bold") element.classList.add("fx-bold");
+    if (name === "italic") element.classList.add("fx-italic");
+    if (name === "strike") element.classList.add("fx-strike");
 
-    if (name === "fast") {
-      childOptions.delay = 0;
-    }
-
-    // Colors
-    if (COLOR_CLASSES[name]) {
-      element.classList.add(COLOR_CLASSES[name]);
-    }
-
-    // Effects
-    if (EFFECT_CLASSES[name]) {
-      element.classList.add(EFFECT_CLASSES[name]);
-    }
-
-    // Typography
-    if (name === "bold") {
-      element.classList.add("fx-bold");
-    }
-
-    if (name === "italic") {
-      element.classList.add("fx-italic");
-    }
-
-    if (name === "strike") {
-      element.classList.add("fx-strike");
-    }
-
-    // Redaction: never reveal on hover.
-    if (
-      (name === "redact" || name === "hide") &&
-      !redactionsUnlocked
-    ) {
+    if ((name === "redact" || name === "hide") && !redactionsUnlocked) {
       element.classList.add("fx-redact");
       element.setAttribute("aria-label", "CLASSIFIED");
       element.dataset.classified = "true";
     }
 
     parent.appendChild(element);
+    await renderTextNodes(element, token.children, childOptions);
 
-    // Recursively render children.
-    await renderTextNodes(
-      element,
-      node.children,
-      childOptions
-    );
-
-    // Set glitch pseudo-element content.
-    if (name === "glitch") {
-      element.dataset.text = element.textContent;
-    }
-
-    // Start continuous corruption after rendering.
-    if (name === "corrupt") {
-      startCorruption(element);
-    }
+    if (name === "glitch") element.dataset.text = element.textContent;
+    if (name === "corrupt") startCorruption(element);
   }
 }
-
-function startCorruption(element) {
-  const walker = document.createTreeWalker(
-    element,
-    NodeFilter.SHOW_TEXT
-  );
-
-  const textNodes = [];
-
-  while (walker.nextNode()) {
-    textNodes.push({
-      node: walker.currentNode,
-      original: walker.currentNode.nodeValue
-    });
-  }
-
-  function corrupt() {
-    if (!element.isConnected) {
-      clearInterval(element._corruptTimer);
-      return;
-    }
-
-    textNodes.forEach(item => {
-      item.node.nodeValue = getCharacters(item.original)
-        .map(character => {
-          if (/\s/.test(character)) return character;
-
-          return CORRUPT_CHARS[
-            Math.floor(Math.random() * CORRUPT_CHARS.length)
-          ];
-        })
-        .join("");
-    });
-  }
-
-  corrupt();
-
-  element._corruptTimer = setInterval(corrupt, 100);
-}
-
-/* =========================================================
-   3. PUBLIC RENDER FUNCTION
-   ========================================================= */
 
 async function renderMarkedText(container, text, options = {}) {
-  const nodes = parseMarkedText(text);
-
-  await renderTextNodes(container, nodes, {
+  await renderTextNodes(container, parseMarkedText(text), {
     animate: options.animate !== false,
     delay: options.delay ?? 0
   });
 }
 
-/* =========================================================
-   4. REAL-TIME CORRUPTION
-   ========================================================= */
-
 function startCorruption(element) {
-  const original = element.textContent;
-
-  if (!original) return;
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const textNodes = [];
+  while (walker.nextNode()) {
+    textNodes.push({ node: walker.currentNode, original: walker.currentNode.nodeValue });
+  }
+  if (!textNodes.length) return;
 
   const corrupt = () => {
-    if (!element.isConnected) return;
-
-    element.textContent = getCharacters(original)
-      .map(character => {
+    if (!element.isConnected) {
+      clearInterval(element._corruptTimer);
+      return;
+    }
+    textNodes.forEach(item => {
+      item.node.nodeValue = getCharacters(item.original).map(character => {
         if (/\s/.test(character)) return character;
-
-        return CORRUPT_CHARS[
-          Math.floor(Math.random() * CORRUPT_CHARS.length)
-        ];
-      })
-      .join("");
+        return CORRUPT_CHARS[Math.floor(Math.random() * CORRUPT_CHARS.length)];
+      }).join("");
+    });
   };
 
   corrupt();
-
-  element._corruptTimer = setInterval(
-    corrupt,
-    90 + Math.random() * 100
-  );
+  element._corruptTimer = setInterval(corrupt, 100);
 }
-
-/* =========================================================
-   5. DECRYPT REDACTIONS
-   ========================================================= */
 
 function unlockRedactions() {
   redactionsUnlocked = true;
-
   document.querySelectorAll(".fx-redact").forEach(element => {
     element.classList.remove("fx-redact");
     element.removeAttribute("aria-label");
@@ -493,293 +499,448 @@ function unlockRedactions() {
   });
 }
 
+/* ========================== INJECTED CSS ================================== */
+function injectArchiveStyles() {
+  if ($("archive-runtime-styles")) return;
+  const style = document.createElement("style");
+  style.id = "archive-runtime-styles";
+  style.textContent = `
+    :root { --archive-ink-2:#FF4FD8; --archive-ink-3:#4FF8FF; }
+    .fx-glitch { position:relative; display:inline-block; color:inherit; font:inherit; letter-spacing:inherit; isolation:isolate; }
+    .fx-glitch::before,.fx-glitch::after { content:attr(data-text); position:absolute; inset:0; width:100%; height:100%; overflow:hidden; pointer-events:none; white-space:pre; }
+    .fx-glitch::before { color:var(--archive-ink-2); clip-path:inset(0 0 55% 0); animation:archive-glitch-a 2.6s steps(1) infinite; }
+    .fx-glitch::after { color:var(--archive-ink-3); clip-path:inset(45% 0 0 0); animation:archive-glitch-b 2.6s steps(1) infinite; }
+    @keyframes archive-glitch-a { 0%,12%,20%,55%,100%{transform:translate(0);opacity:0} 13%{transform:translate(-5px,-2px);opacity:.9} 16%{transform:translate(4px,1px);opacity:.9} 48%{transform:translate(-3px,2px);opacity:.9} 51%{transform:translate(2px,-1px);opacity:.9} }
+    @keyframes archive-glitch-b { 0%,14%,22%,60%,100%{transform:translate(0);opacity:0} 15%{transform:translate(5px,2px);opacity:.9} 18%{transform:translate(-4px,-1px);opacity:.9} 52%{transform:translate(3px,-2px);opacity:.9} 56%{transform:translate(-2px,1px);opacity:.9} }
+    .fx-jitter { display:inline-block; position:relative; color:inherit; font:inherit; letter-spacing:inherit; animation:archive-jitter 1.9s steps(1) infinite; }
+    @keyframes archive-jitter { 0%,7%,15%,55%,100%{transform:none;opacity:1} 8%{transform:skewX(-14deg) translateX(-4px)} 10%{transform:skewX(10deg) translateX(3px)} 12%{transform:translateY(-3px);opacity:.6} 46%{transform:skewX(8deg)} 48%{transform:skewX(-6deg) translateY(2px);opacity:.75} 50%{transform:translateX(2px)} }
+    .fx-corrupt { display:inline-block; color:inherit; font-family:monospace; text-shadow:0 0 4px currentColor; }
+    .fx-redact { position:relative; display:inline-block; color:transparent!important; background:#000!important; text-shadow:none!important; border-radius:1px; user-select:none; pointer-events:none; }
+    .fx-redact * { visibility:hidden!important; }
+    .fx-redact::after { content:""; position:absolute; inset:0; z-index:5; background:#000; pointer-events:none; }
+    .fx-flip { display:inline-block; transform:rotate(180deg); }
+    .fx-shake { display:inline-block; animation:archive-shake .09s infinite; }
+    @keyframes archive-shake { 0%{transform:translate(0,0)} 25%{transform:translate(-2px,1px)} 50%{transform:translate(2px,-1px)} 75%{transform:translate(-1px,2px)} 100%{transform:translate(0,0)} }
+    .fx-blink { animation:archive-blink 1.2s steps(2,start) infinite; }
+    @keyframes archive-blink { to{visibility:hidden} }
+    .fx-big { display:inline-block; font-size:1.8em; font-weight:900; letter-spacing:.08em; text-shadow:0 0 8px currentColor; }
+    .color-red { color:#ff3333; text-shadow:0 0 7px #f00; }
+    .color-pink { color:#ff80cf; text-shadow:0 0 7px #ff35ae; }
+    .color-yellow { color:#ffd166; text-shadow:0 0 7px #ffb000; }
+    .color-white { color:#fff; text-shadow:0 0 8px #fff; }
+    .color-dim { color:rgba(75,145,105,.48); }
+    .fx-bold { font-weight:900; color:inherit; text-shadow:0 0 8px currentColor; }
+    .fx-italic { font-style:italic; }
+    .fx-strike { text-decoration:line-through; text-decoration-color:#ff3333; }
+    .file-glitch-line { display:inline-block; }
+    #finale-screen.archive-finale-screen { position:relative; min-height:100%; box-sizing:border-box; padding:24px; color:#b6edba; background:#050907; }
+    .archive-finale-shell { width:min(920px,100%); margin:0 auto; display:flex; flex-direction:column; gap:18px; }
+    .archive-finale-title { color:#79ba81; letter-spacing:.14em; font-weight:700; font-size:14px; }
+    #finale-output { min-height:90px; white-space:pre-wrap; line-height:1.65; }
+    #finale-chat { border-top:1px solid rgba(120,190,130,.25); padding-top:16px; }
+    #finale-chat-messages { display:flex; flex-direction:column; gap:12px; max-height:46vh; min-height:180px; overflow-y:auto; padding:12px; background:rgba(0,0,0,.25); border:1px solid rgba(120,190,130,.2); }
+    .finale-message { max-width:90%; padding:9px 12px; border:1px solid rgba(120,190,130,.18); background:rgba(30,55,35,.25); overflow-wrap:anywhere; }
+    .finale-message.player-message { align-self:flex-end; border-color:rgba(80,210,120,.35); }
+    .finale-message.entity-message { align-self:flex-start; }
+    .finale-message-name { font-size:11px; letter-spacing:.12em; margin-bottom:5px; color:#88c98e; overflow-wrap:anywhere; }
+    .post-nickname { display:inline; }
+    .finale-message-time { font-size:10px; opacity:.5; margin-top:5px; }
+    #finale-admin-controls { display:flex; align-items:center; gap:10px; margin:12px 0; flex-wrap:wrap; }
+    #finale-admin-controls label { color:#79ba81; font-size:12px; letter-spacing:.1em; }
+    #finale-entity-name { min-width:180px; max-width:100%; }
+    #finale-entity-name,#finale-chat-input { color:#c8f2cd; background:#07100a; border:1px solid #315c38; padding:10px; font:inherit; }
+    #finale-chat-form { display:flex; gap:8px; margin-top:10px; }
+    #finale-chat-input { flex:1; min-width:0; }
+    .archive-ui-button { color:#b9efc0; background:#102216; border:1px solid #477e50; padding:10px 14px; cursor:pointer; font:inherit; }
+    .archive-ui-button:hover { background:#19351f; }
+    .archive-finale-actions { display:flex; gap:10px; flex-wrap:wrap; }
+    #ending-screen { position:fixed; inset:0; z-index:999999; display:flex; align-items:center; justify-content:center; background:#000; color:#eaffed; padding:30px; box-sizing:border-box; }
+    #ending-screen.hidden { display:none!important; }
+    #ending-text { width:min(900px,100%); text-align:center; font:inherit; font-size:clamp(18px,3vw,28px); line-height:1.8; overflow-wrap:anywhere; opacity:1; }
+    #ending-text.fade-out { opacity:0; transition:opacity 20s linear; }
+    @media(prefers-reduced-motion:reduce){.fx-glitch::before,.fx-glitch::after,.fx-jitter,.fx-shake,.fx-blink{animation:none!important} #ending-text.fade-out{transition:none!important}}
+    @media(max-width:600px){#finale-screen.archive-finale-screen{padding:14px}.finale-message{max-width:100%}#finale-chat-form{flex-direction:column}}
+  `;
+  document.head.appendChild(style);
+}
+
+/* ============================= OUTPUT ==================================== */
 function printLine(text = "", type = "") {
+  const output = $("output");
+  if (!output) return null;
   const node = document.createElement("div");
-  node.className = "output-line " + type;
-
-  $("output").appendChild(node);
-
-  renderMarkedText(node, text, {
-    animate: true,
-    delay: 0
+  node.className = "output-line" + (type ? " " + type : "");
+  output.appendChild(node);
+  renderMarkedText(node, text, { animate: true }).catch(error => {
+    console.error("Text rendering failed:", error);
+    node.textContent = String(text);
   });
-
-  $("output").scrollTop = $("output").scrollHeight;
+  output.scrollTop = output.scrollHeight;
+  return node;
 }
 
 function printLines(lines, type = "") {
   lines.forEach(line => printLine(line, type));
 }
 
-function clearOutput() { $("output").replaceChildren(); }
-
-function setScreen(screen) {
-  ["login-screen", "terminal-screen", "forum-screen", "finale-screen"]
-    .forEach(id => hide(id));
-  show(screen);
+function clearOutput() {
+  const output = $("output");
+  if (output) output.replaceChildren();
 }
 
-function showTerminal() {
-  setScreen("terminal-screen");
-  $("system-status").textContent = "CARRIER OK";
-  $("session-label").textContent = "SESSION: " + currentRole.toUpperCase();
-  $("prompt").textContent = currentRole === "admin"
-    ? "OPERATOR@ARCHIVE:\\>"
-    : "GUEST@ARCHIVE:\\>";
-  printLines(INTRO_TEXT, "system");
-  $("command-input").focus();
+/* ========================== ARCHIVE CLOCK ================================ */
+function formatArchiveTimestamp(realTimestamp) {
+  const realMs = new Date(realTimestamp || Date.now()).getTime();
+  const baseMs = new Date(archiveClock.archive_time).getTime();
+  const anchorMs = new Date(archiveClock.real_anchor).getTime();
+  const shifted = new Date(baseMs + (realMs - anchorMs));
+  return shifted.toLocaleString("en-GB", {
+    timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric",
+    hour: "2-digit", minute: "2-digit", hour12: false
+  });
 }
 
+function formatArchiveClock() {
+  return formatArchiveTimestamp(new Date().toISOString());
+}
 
+async function loadArchiveClock() {
+  if (!db) return;
+  const { data, error } = await db.from("terminal_settings")
+    .select("archive_time,real_anchor").eq("id", 1).maybeSingle();
+  if (error) {
+    console.warn("Could not load archive clock; using local default:", error.message);
+    return;
+  }
+  if (data?.archive_time && data?.real_anchor) archiveClock = data;
+}
+
+async function changeArchiveClock() {
+  if (!isAdmin()) {
+    printLine("ACCESS DENIED: ADMINISTRATOR ONLY.", "error");
+    return;
+  }
+  const requested = window.prompt(
+    "SET ARCHIVE DATE AND TIME IN UTC (YYYY-MM-DD HH:MM)\nExample: 2019-06-14 21:43",
+    "2019-06-14 21:43"
+  );
+  if (requested === null) return;
+  const match = requested.trim().match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/);
+  if (!match) {
+    printLine("INVALID DATE. USE YYYY-MM-DD HH:MM.", "error");
+    return;
+  }
+  const [, year, month, day, hour, minute] = match;
+  const date = new Date(Date.UTC(+year, +month - 1, +day, +hour, +minute));
+  if (date.getUTCFullYear() !== +year || date.getUTCMonth() !== +month - 1 ||
+      date.getUTCDate() !== +day || date.getUTCHours() !== +hour ||
+      date.getUTCMinutes() !== +minute) {
+    printLine("INVALID DATE OR TIME.", "error");
+    return;
+  }
+  const now = new Date().toISOString();
+  const { error } = await db.from("terminal_settings").update({
+    archive_time: date.toISOString(), real_anchor: now, updated_at: now
+  }).eq("id", 1);
+  if (error) {
+    console.error("Archive clock update failed:", error);
+    printLine("CLOCK UPDATE FAILED: " + error.message, "error");
+    return;
+  }
+  await loadArchiveClock();
+  printLine("ARCHIVE CLOCK UPDATED: " + formatArchiveClock(), "system");
+  if ($("forum-screen") && !$("forum-screen").classList.contains("hidden")) {
+    await refreshForumMessages();
+  }
+}
+
+/* =========================== ACTIVITY MONITOR ============================ */
+async function logActivity(eventType, details = {}) {
+  if (!db || !currentUser?.id) return;
+  const { error } = await db.from("terminal_activity").insert({
+    user_id: currentUser.id,
+    event_type: eventType,
+    details
+  });
+  if (error) console.error("Activity logging failed:", error.message);
+}
+
+function formatActivityEvent(event) {
+  const details = event.details || {};
+  const safeDetails = { ...details };
+  if (safeDetails.key) safeDetails.key = "[REDACTED]";
+  return `[${formatArchiveTimestamp(event.created_at)}] [PLAYER ACTIVITY] ${String(event.event_type).toUpperCase()} / ${JSON.stringify(safeDetails)}`;
+}
+
+async function startOperatorMonitor() {
+  if (!db || !isAdmin() || activityChannel) return;
+
+  const { data, error } = await db.from("terminal_activity")
+    .select("id,user_id,event_type,details,created_at")
+    .neq("user_id", currentUser.id)
+    .order("created_at", { ascending: false })
+    .limit(CONFIG.activityHistoryLimit);
+  if (!error && Array.isArray(data)) {
+    data.reverse().forEach(event => printLine(formatActivityEvent(event), "system"));
+  } else if (error) {
+    console.warn("Could not load activity history:", error.message);
+  }
+
+  activityChannel = db.channel("operator-activity-monitor")
+    .on("postgres_changes", {
+      event: "INSERT", schema: "public", table: "terminal_activity"
+    }, payload => {
+      const event = payload.new;
+      if (event.user_id !== currentUser?.id) {
+        printLine(formatActivityEvent(event), "system");
+      }
+    })
+    .subscribe(status => {
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        console.error("Operator monitor channel:", status);
+      }
+    });
+}
+
+/* =========================== FILE ARCHIVE ================================ */
+function listFiles() {
+  printLine(" ");
+  printLine("DIRECTORY: /ARCHIVE/RECOVERED", "system");
+  printLine("........................................", "system");
+  Object.entries(FILES).forEach(([name, file]) => {
+    if (file.visible !== false || decryptedFiles.has(name)) printLine(name);
+  });
+  printLine(" ");
+}
+
+async function readFile(name) {
+  if (!name) {
+    printLine("USAGE: CAT [FILENAME]", "error");
+    return;
+  }
+  const fileName = name.trim().toLowerCase();
+  const file = FILES[fileName];
+  await logActivity("file_read_attempt", { filename: fileName });
+
+  if (!file || (file.visible === false && !decryptedFiles.has(fileName))) {
+    printLine("ERROR: FILE NOT FOUND.", "error");
+    return;
+  }
+  if (file.secret && !decryptedFiles.has(fileName)) {
+    printLine(" ");
+    printLine("ACCESS DENIED // FILE ENCRYPTED", "error");
+    printLine("DECRYPTION KEY REQUIRED.", "system");
+    printLine("USE: DECRYPT [KEY]", "system");
+    printLine(" ");
+    return;
+  }
+
+  printLine(" ");
+  const output = $("output");
+
+  async function renderOneLine(line) {
+    const row = document.createElement("div");
+    row.className = "output-line";
+    output.appendChild(row);
+
+    let target = row;
+    if (file.glitch) {
+      target = document.createElement("span");
+      target.className = "fx-glitch file-glitch-line";
+      row.appendChild(target);
+    }
+    await renderMarkedText(target, line, { animate: true });
+    if (file.glitch) target.dataset.text = target.textContent;
+    output.scrollTop = output.scrollHeight;
+  }
+
+  if (file.sequential === true) {
+    // Do not create the next line until the current line has finished typing.
+    for (const line of file.content) await renderOneLine(line);
+  } else {
+    // All lines begin together, while each line still processes its own markers.
+    await Promise.all(file.content.map(line => renderOneLine(line)));
+  }
+  printLine(" ");
+}
+
+async function decrypt(code) {
+  if (!code) {
+    printLine("USAGE: DECRYPT [KEY]", "error");
+    return;
+  }
+  const key = code.trim().toUpperCase();
+  const matchingFiles = Object.entries(FILES).filter(([name, file]) =>
+    file.secret && String(file.secret).trim().toUpperCase() === key && !decryptedFiles.has(name)
+  );
+
+  if (matchingFiles.length > 0) {
+    matchingFiles.forEach(([name, file]) => {
+      decryptedFiles.add(name);
+      printLine(
+        (file.visible === false ? "NEW FILE DISCOVERED: " : "FILE DECRYPTED: ") + name,
+        file.glitch ? "glitch" : "system"
+      );
+    });
+    await logActivity("decrypt_success", { key, files: matchingFiles.map(([name]) => name) });
+    printLine("ACCESS GRANTED. USE CAT [FILENAME] TO READ.", "system");
+    return;
+  }
+
+  // Keep the original global archive key for redaction release/audio recovery.
+  if (CONFIG.decryptCode && key === CONFIG.decryptCode.trim().toUpperCase()) {
+    unlockRedactions();
+    await logActivity("archive_decrypt_success", {});
+    printLines([
+      " ",
+      "//// DECRYPTION COMPLETE ////",
+      "ARCHIVE FRAGMENT RECOVERED.",
+      "AUDIO RECORDING FOUND.",
+      " ",
+      "The recovered recording is being played...",
+      "A private channel may now be opened with FINALE.",
+      " "
+    ], "glitch");
+
+    const audio = $("recording");
+    if (audio) {
+      audio.src = CONFIG.recordingPath;
+      audio.play().catch(() => {
+        printLine("AUDIO NEEDS A USER CLICK OR A VALID RECORDING FILE.", "system");
+      });
+    }
+    return;
+  }
+
+  const alreadyUnlocked = Object.entries(FILES).filter(([name, file]) =>
+    file.secret && String(file.secret).trim().toUpperCase() === key && decryptedFiles.has(name)
+  );
+  if (alreadyUnlocked.length) {
+    printLine("FILE ALREADY DECRYPTED.", "system");
+    alreadyUnlocked.forEach(([name]) => printLine(name));
+    return;
+  }
+
+  await logActivity("decrypt_failed", {});
+  printLine("DECRYPTION FAILED // INVALID KEY", "error");
+}
+
+/* ============================= LOGIN ===================================== */
 const ACCOUNTS = {
   player: CONFIG.playerEmail,
   admin: CONFIG.adminEmail
 };
 
+function showTerminal() {
+  setScreen("terminal-screen");
+  if ($("system-status")) $("system-status").textContent = "CARRIER OK";
+  if ($("session-label")) $("session-label").textContent = "SESSION: " + String(currentRole).toUpperCase();
+  if ($("prompt")) $("prompt").textContent = isAdmin() ? "OPERATOR@ARCHIVE:\\>" : "GUEST@ARCHIVE:\\>";
+  printLines(INTRO_TEXT, "system");
+  $("command-input")?.focus();
+}
+
 async function login() {
-  const accessKey = $("access-key").value.trim();
+  const accessKey = $("access-key")?.value.trim() || "";
   const errorBox = $("login-error");
   const button = $("login-button");
 
   if (!accessKey) {
-    errorBox.textContent = "ENTER ACCESS KEY.";
-    $("access-key").focus();
+    if (errorBox) errorBox.textContent = "ENTER ACCESS KEY.";
+    $("access-key")?.focus();
     return;
   }
-
   if (!db) {
-    errorBox.textContent = "CONNECTION ERROR: SUPABASE IS NOT CONFIGURED.";
+    if (errorBox) errorBox.textContent = "CONNECTION ERROR: SUPABASE IS NOT CONFIGURED.";
     return;
   }
 
-  button.disabled = true;
-  errorBox.textContent = "VERIFYING IDENTITY ....";
+  if (button) button.disabled = true;
+  if (errorBox) errorBox.textContent = "VERIFYING IDENTITY ....";
 
   try {
-    let result = await db.auth.signInWithPassword({
-      email: ACCOUNTS.player,
-      password: accessKey
-    });
+    let result = await db.auth.signInWithPassword({ email: ACCOUNTS.player, password: accessKey });
     let role = "player";
-
     if (result.error) {
-      result = await db.auth.signInWithPassword({
-        email: ACCOUNTS.admin,
-        password: accessKey
-      });
+      result = await db.auth.signInWithPassword({ email: ACCOUNTS.admin, password: accessKey });
       role = "admin";
     }
-
     if (result.error || !result.data?.user) {
-      errorBox.textContent = "ACCESS DENIED. CHECK THE KEY.";
+      if (errorBox) errorBox.textContent = "ACCESS DENIED. CHECK THE KEY.";
       return;
     }
 
     currentUser = result.data.user;
     currentRole = role;
     currentNickname = role === "player" ? CONFIG.playerNickname : "Operator";
+    finaleUnlocked = false;
+    redactionsUnlocked = false;
+    decryptedFiles.clear();
+    endingRunning = false;
+    if ($("access-key")) $("access-key").value = "";
+    if (errorBox) errorBox.textContent = "";
 
-    $("access-key").value = "";
-    errorBox.textContent = "";
     await loadArchiveClock();
     showTerminal();
+    await logActivity("login", { role });
+    if (isAdmin()) await startOperatorMonitor();
+    subscribeFinaleControl();
   } catch (error) {
     console.error("Authentication error:", error);
-    errorBox.textContent = "CONNECTION ERROR. TRY AGAIN.";
+    if (errorBox) errorBox.textContent = "CONNECTION ERROR. TRY AGAIN.";
   } finally {
-    button.disabled = false;
+    if (button) button.disabled = false;
   }
 }
 
-$("login-button").addEventListener("click", login);
-$("access-key").addEventListener("keydown", event => {
-  if (event.key === "Enter") {
-    event.preventDefault();
-    login();
-  }
-});
-
-// Archive clock: real Supabase timestamps remain untouched.
-// Only the date displayed in the forum is shifted to the fictional archive clock.
-let archiveClock = {
-  archive_time: CONFIG.initialArchiveTime,
-  real_anchor: new Date().toISOString()
-};
-let chatChannel = null;
-let clockChannel = null;
-
-async function loadArchiveClock() {
-  if (!db) return;
-
-  const { data, error } = await db
-    .from("terminal_settings")
-    .select("archive_time,real_anchor")
-    .eq("id", 1)
-    .maybeSingle();
-
-  if (error) {
-    console.warn("Could not load archive clock; using local default:", error.message);
-    return;
-  }
-
-  if (data) archiveClock = data;
-}
-
-function getArchiveTimestamp(realTimestamp) {
-  const realMessageTime = new Date(realTimestamp || Date.now()).getTime();
-  const archiveBase = new Date(archiveClock.archive_time).getTime();
-  const realBase = new Date(archiveClock.real_anchor).getTime();
-  const shifted = new Date(archiveBase + (realMessageTime - realBase));
-
-  return shifted.toLocaleString("en-GB", {
-    timeZone: "UTC",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false
-  });
-}
-
-function formatArchiveClock() {
-  return getArchiveTimestamp(new Date().toISOString());
-}
-
-async function changeArchiveClock() {
-  if (currentRole !== "admin") {
-    printLine("ACCESS DENIED: ADMINISTRATOR ONLY.", "error");
-    return;
-  }
-
-  const requested = window.prompt(
-    "SET ARCHIVE DATE AND TIME IN UTC (YYYY-MM-DD HH:MM)\nExample: 2019-06-14 21:43",
-    "2019-06-14 21:43"
-  );
-
-  if (requested === null) return;
-
-  const match = requested.trim().match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/);
-  if (!match) {
-    printLine("INVALID DATE. USE YYYY-MM-DD HH:MM.", "error");
-    return;
-  }
-
-  const [, year, month, day, hour, minute] = match;
-  const utcDate = new Date(Date.UTC(
-    Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute)
-  ));
-
-  if (
-    utcDate.getUTCFullYear() !== Number(year) ||
-    utcDate.getUTCMonth() !== Number(month) - 1 ||
-    utcDate.getUTCDate() !== Number(day) ||
-    utcDate.getUTCHours() !== Number(hour) ||
-    utcDate.getUTCMinutes() !== Number(minute)
-  ) {
-    printLine("INVALID DATE OR TIME.", "error");
-    return;
-  }
-
-  const now = new Date().toISOString();
-  const { error } = await db
-    .from("terminal_settings")
-    .update({
-      archive_time: utcDate.toISOString(),
-      real_anchor: now,
-      updated_at: now
-    })
-    .eq("id", 1);
-
-  if (error) {
-    console.error("Archive clock update failed:", error);
-    printLine("CLOCK UPDATE FAILED: " + error.message, "error");
-    return;
-  }
-
-  await loadArchiveClock();
-  printLine("ARCHIVE CLOCK UPDATED: " + formatArchiveClock(), "system");
-  if (!$("forum-screen").classList.contains("hidden")) {
-    await refreshForumMessages();
-  }
-}
-
-function listFiles() {
-  printLine(" ");
-  printLine("DIRECTORY: /ARCHIVE/RECOVERED", "system");
-  printLine("........................................", "system");
-  Object.keys(FILES).forEach(name => printLine(name));
-  printLine(" ");
-}
-
-function readFile(name) {
-  if (!name) return printLine("USAGE: CAT [FILENAME]", "error");
-  const file = FILES[name.toLowerCase()];
-  if (!file) return printLine("ERROR: FILE NOT FOUND.", "error");
-  printLine(" ");
-  printLines(file.content, file.glitch ? "glitch" : "");
-  printLine(" ");
-}
-
-function decrypt(code) {
-  if (!code) return printLine("USAGE: DECRYPT [CODE]", "error");
-  if (code !== CONFIG.decryptCode) {
-    printLine("DECRYPTION FAILED // INVALID KEY", "error");
-    return;
-  }
-  finaleUnlocked = true;
-  unlockRedactions();
-  printLines([
-    " ",
-    "//// DECRYPTION COMPLETE ////",
-    "ARCHIVE FRAGMENT RECOVERED.",
-    "AUDIO RECORDING FOUND.",
-    " ",
-    "The recovered recording is being played...",
-    "A private channel may now be opened with FINALE.",
-    " "
-  ], "glitch");
-
-  const audio = $("recording");
-  audio.src = CONFIG.recordingPath;
-  audio.play().catch(() => {
-    printLine("AUDIO NEEDS A USER CLICK OR A VALID RECORDING FILE.", "system");
-  });
+/* ============================== LOGOUT =================================== */
+async function removeChannel(channel) {
+  if (!db || !channel) return;
+  try { await db.removeChannel(channel); } catch (error) { console.warn(error); }
 }
 
 async function logout() {
-  if (db) {
-    if (chatChannel) {
-      await db.removeChannel(chatChannel);
-      chatChannel = null;
-    }
-    if (clockChannel) {
-      await db.removeChannel(clockChannel);
-      clockChannel = null;
-    }
-    await db.auth.signOut();
-  }
+  await logActivity("logout", {});
+  await removeChannel(chatChannel); chatChannel = null;
+  await removeChannel(clockChannel); clockChannel = null;
+  await removeChannel(activityChannel); activityChannel = null;
+  await removeChannel(finaleChannel); finaleChannel = null;
+  await removeChannel(finaleControlChannel); finaleControlChannel = null;
+  if (db) await db.auth.signOut();
 
   currentUser = null;
   currentRole = null;
   currentNickname = CONFIG.playerNickname;
   finaleUnlocked = false;
-  $("session-label").textContent = "SESSION: NONE";
-  $("system-status").textContent = "NO CARRIER";
-  $("access-key").value = "";
+  redactionsUnlocked = false;
+  decryptedFiles.clear();
+  finaleStarted = false;
+  finaleOpening = false;
+  if ($("session-label")) $("session-label").textContent = "SESSION: NONE";
+  if ($("system-status")) $("system-status").textContent = "NO CARRIER";
+  if ($("access-key")) $("access-key").value = "";
   clearOutput();
-  $("login-error").textContent = "";
+  if ($("login-error")) $("login-error").textContent = "";
+  hide("ending-screen");
   setScreen("login-screen");
 }
 
-function runCommand(raw) {
-  const command = raw.trim();
+/* ============================== COMMANDS ================================= */
+async function runCommand(raw) {
+  const command = String(raw || "").trim();
   if (!command) return;
-  printLine((currentRole === "admin" ? "OPERATOR" : "GUEST") + "@ARCHIVE:\\> " + command);
+
+  const actor = isAdmin() ? "OPERATOR" : "GUEST";
+  printLine(actor + "@ARCHIVE:\\> " + command);
 
   const firstSpace = command.indexOf(" ");
   const action = (firstSpace < 0 ? command : command.slice(0, firstSpace)).toUpperCase();
   const arg = firstSpace < 0 ? "" : command.slice(firstSpace + 1).trim();
+
+  await logActivity("command", {
+    command: action,
+    argument: action === "DECRYPT" ? "[KEY OMITTED]" : arg
+  });
 
   switch (action) {
     case "HELP":
@@ -791,18 +952,39 @@ function runCommand(raw) {
         "CLEAR             / clear terminal",
         "STATUS            / inspect system status",
         "LOGOUT            / close session",
-        "LS                / list archive files",
-        "CAT [file]        / read a file",
-        "DECRYPT [code]    / recover encrypted archive",
+        "LS                / list visible archive files",
+        "CAT [file]        / read an archive file",
+        "DECRYPT [key]     / decrypt protected files",
+        "ECHO [message]    / transmit a message",
         "CHAT              / open public message board",
         "TIME              / inspect archive clock",
-        "FINALE            / -corrupt-do u want to see me?-corrupt-",
+        "FINALE            / -redact-open private channel-redact-",
         " "
       ], "system");
       break;
+
     case "CLEAR":
       clearOutput();
       break;
+
+    case "ECHO": {
+      if (!arg) {
+        printLine("USAGE: ECHO [MESSAGE]", "error");
+        break;
+      }
+      printLine(arg);
+      await logActivity("echo", { text: arg });
+      if (/^my\s+finale\s+is\s+.+$/i.test(arg)) {
+        finaleUnlocked = true;
+        printLine(" ");
+        printLine("//// PRIVATE CHANNEL DETECTED ////", "glitch");
+        printLine("TYPE FINALE TO ESTABLISH CONNECTION.", "system");
+        printLine(" ");
+        await logActivity("finale_unlocked", { trigger: "ECHO" });
+      }
+      break;
+    }
+
     case "STATUS":
       printLines([
         " ",
@@ -812,85 +994,81 @@ function runCommand(raw) {
         "ARCHIVE ............ PARTIAL",
         "PUBLIC BOARD ....... AVAILABLE",
         "PRIVATE CHANNEL .... " + (finaleUnlocked ? "DETECTED" : "NOT FOUND"),
-        "IDENTITY ........... " + currentRole.toUpperCase(),
-        " ",
+        "IDENTITY ........... " + String(currentRole).toUpperCase(),
         " "
       ], "system");
       break;
+
     case "LOGOUT":
-      logout();
+      await logout();
       break;
+
     case "LS":
       listFiles();
       break;
+
     case "CAT":
-      readFile(arg);
+      await readFile(arg);
       break;
+
     case "DECRYPT":
-      decrypt(arg);
+      await decrypt(arg);
       break;
+
     case "CHAT":
-      openForum();
+      await openForum();
       break;
+
     case "TIME":
-      if (currentRole === "admin") {
-        printLine("ARCHIVE CLOCK: " + formatArchiveClock(), "system");
-        changeArchiveClock();
-      } else {
-        printLine("ARCHIVE CLOCK: " + formatArchiveClock(), "system");
-      }
+      printLine("ARCHIVE CLOCK: " + formatArchiveClock(), "system");
+      if (isAdmin()) await changeArchiveClock();
       break;
+
     case "FINALE":
-      if (!finaleUnlocked) {
+      if (!finaleUnlocked && !isAdmin()) {
         printLine("ERROR: PRIVATE CHANNEL NOT FOUND.", "error");
       } else {
-        openFinale();
+        if (isAdmin()) finaleUnlocked = true;
+        await openFinale();
       }
       break;
+
     default:
       printLine("UNKNOWN COMMAND: " + action, "error");
       printLine("TYPE HELP FOR AVAILABLE COMMANDS.", "system");
   }
 }
 
-$("command-form").addEventListener("submit", e => {
-  e.preventDefault();
-  const value = $("command-input").value;
-  $("command-input").value = "";
-  runCommand(value);
-});
-
+/* ============================== FORUM ==================================== */
 function setPersonaOptions() {
   const nicknameLabel = document.querySelector('label[for="forum-nickname"]');
   const personaLabel = document.querySelector('label[for="forum-persona"]');
   const nicknameInput = $("forum-nickname");
   const personaSelect = $("forum-persona");
+  if (!nicknameInput || !personaSelect) return;
 
-  if (currentRole === "player") {
-    // PLAYER has one fixed public identity; never expose the access key.
+  if (!isAdmin()) {
     currentNickname = CONFIG.playerNickname;
-    nicknameLabel.style.display = "none";
+    if (nicknameLabel) nicknameLabel.style.display = "none";
     nicknameInput.style.display = "none";
-    personaLabel.style.display = "none";
+    if (personaLabel) personaLabel.style.display = "none";
     personaSelect.style.display = "none";
     nicknameInput.value = CONFIG.playerNickname;
     nicknameInput.disabled = true;
     return;
   }
 
-  nicknameLabel.style.display = "";
+  if (nicknameLabel) nicknameLabel.style.display = "";
   nicknameInput.style.display = "";
-  personaLabel.style.display = "";
+  if (personaLabel) personaLabel.style.display = "";
   personaSelect.style.display = "";
   nicknameInput.disabled = false;
-
   personaSelect.replaceChildren();
 
-  const noRoleOption = document.createElement("option");
-  noRoleOption.value = "";
-  noRoleOption.textContent = "No label";
-  personaSelect.appendChild(noRoleOption);
-
+  const none = document.createElement("option");
+  none.value = "";
+  none.textContent = "No label";
+  personaSelect.appendChild(none);
   (FORUM_PERSONAS.admin || ["Moderator"]).forEach(name => {
     const option = document.createElement("option");
     option.value = name;
@@ -901,54 +1079,42 @@ function setPersonaOptions() {
   nicknameInput.value = currentNickname || "Operator";
 }
 
-
 function renderPost(post) {
   const root = document.createElement("article");
   root.className = "post";
-
   const head = document.createElement("div");
   head.className = "post-head";
-
+  const displayedDate = post.archive_created_at
+    ? new Date(post.archive_created_at).toLocaleString("en-GB", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
+    : formatArchiveTimestamp(post.created_at);
+  const prefix = document.createElement("span");
+  prefix.textContent = ".... ";
+  const nickname = document.createElement("span");
+  nickname.className = "post-nickname";
+  const suffix = document.createElement("span");
+  suffix.textContent = " / " + displayedDate;
+  head.append(prefix, nickname, suffix);
   const body = document.createElement("div");
   body.className = "post-body";
-
-  renderMarkedText(
-    head,
-    ".... " + post.nickname + " / " +
-    formatMessageDate(post),
-    { animate: false }
-  );
-
-  renderMarkedText(body, post.content, {
-    animate: true
-  });
-
   root.append(head, body);
+  renderMarkedText(nickname, post.nickname, { animate: true }).catch(console.error);
+  renderMarkedText(body, post.content, { animate: true }).catch(console.error);
   $("forum-messages").appendChild(root);
-  $("forum-messages").scrollTop =
-    $("forum-messages").scrollHeight;
+  $("forum-messages").scrollTop = $("forum-messages").scrollHeight;
 }
 
-
 async function refreshForumMessages() {
-  const { data, error } = await db
-    .from("messages")
+  if (!db) return;
+  const { data, error } = await db.from("messages")
     .select("id,nickname,content,created_at,archive_created_at")
     .order("archive_created_at", { ascending: true })
     .limit(150);
-
   $("forum-messages").replaceChildren();
-
   if (error) {
     console.error("Forum load error:", error);
-    renderPost({
-      nickname: "SYSTEM",
-      content: "Could not load messages: " + error.message,
-      created_at: new Date().toISOString()
-    });
+    renderPost({ nickname: "SYSTEM", content: "Could not load messages: " + error.message, created_at: new Date().toISOString() });
     return;
   }
-
   (data || []).forEach(renderPost);
 }
 
@@ -957,152 +1123,427 @@ async function openForum() {
     printLine("CHAT SERVICE NOT CONFIGURED.", "error");
     return;
   }
-
   setScreen("forum-screen");
   setPersonaOptions();
-  $("forum-messages").replaceChildren();
-
+  $("forum-messages")?.replaceChildren();
   await loadArchiveClock();
   await refreshForumMessages();
 
   if (!chatChannel) {
     chatChannel = db.channel("archive-forum")
-      .on("postgres_changes", {
-        event: "INSERT",
-        schema: "public",
-        table: "messages"
-      }, payload => {
-        if (!$("forum-screen").classList.contains("hidden")) {
-          renderPost(payload.new);
-        }
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, payload => {
+        if ($("forum-screen") && !$("forum-screen").classList.contains("hidden")) renderPost(payload.new);
       })
       .subscribe(status => {
-        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-          console.error("Forum realtime channel status:", status);
-        }
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") console.error("Forum channel:", status);
       });
   }
 
   if (!clockChannel) {
     clockChannel = db.channel("archive-clock")
-      .on("postgres_changes", {
-        event: "UPDATE",
-        schema: "public",
-        table: "terminal_settings",
-        filter: "id=eq.1"
-      }, async () => {
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "terminal_settings", filter: "id=eq.1" }, async () => {
         await loadArchiveClock();
-        if (!$("forum-screen").classList.contains("hidden")) {
-          await refreshForumMessages();
-        }
+        if ($("forum-screen") && !$("forum-screen").classList.contains("hidden")) await refreshForumMessages();
       })
       .subscribe();
   }
 }
 
-$("forum-close").addEventListener("click", () => {
-  setScreen("terminal-screen");
-  $("command-input").focus();
-});
-
 async function sendForumPost() {
   if (!db || !currentUser) return;
-
-  const content = $("forum-input").value.trim();
+  const content = $("forum-input")?.value.trim() || "";
   if (!content) return;
-
-  const nickname = currentRole === "player"
-    ? CONFIG.playerNickname
-    : $("forum-nickname").value.trim().slice(0, 24);
-
-  const persona = currentRole === "admin" ? $("forum-persona").value : "";
-
-  if (!nickname) return;
-
-  // Keep the author's Signature first; append the selected role as a suffix.
-  const postNickname = currentRole === "admin"
-    ? nickname + (persona ? " (" + persona + ")" : "")
+  const nickname = isAdmin()
+    ? ($("forum-nickname")?.value.trim().slice(0, 24) || "Operator")
     : CONFIG.playerNickname;
-
+  const persona = isAdmin() ? ($("forum-persona")?.value || "") : "";
+  const postNickname = isAdmin() ? nickname + (persona ? " (" + persona + ")" : "") : CONFIG.playerNickname;
   const sendButton = $("forum-send");
-  sendButton.disabled = true;
-
+  if (sendButton) sendButton.disabled = true;
   try {
     const { error } = await db.from("messages").insert({
-      user_id: currentUser.id,
-      nickname: postNickname,
-      content
+      user_id: currentUser.id, nickname: postNickname, content
     });
-
     if (error) {
       console.error("Forum send error:", error);
-      alert("Message could not be sent: " + error.message);
+      window.alert("Message could not be sent: " + error.message);
       return;
     }
-
     $("forum-input").value = "";
+    await logActivity("forum_message", { nickname: postNickname, content });
   } finally {
-    sendButton.disabled = false;
+    if (sendButton) sendButton.disabled = false;
   }
 }
 
-$("forum-send").addEventListener("click", sendForumPost);
-$("forum-input").addEventListener("keydown", event => {
-  if (event.key === "Enter" && !event.shiftKey) {
-    event.preventDefault();
-    sendForumPost();
-  }
-});
+/* ======================== FINALE UI / LIVE CHAT ========================== */
+function makeElement(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
 
-function openFinale() {
+function ensureFinaleUI() {
+  let screen = $("finale-screen");
+  if (!screen) {
+    screen = makeElement("section");
+    screen.id = "finale-screen";
+    screen.className = "hidden";
+    document.body.appendChild(screen);
+  }
+  screen.classList.add("archive-finale-screen");
+  screen.replaceChildren();
+
+  const shell = makeElement("div", "archive-finale-shell");
+  shell.appendChild(makeElement("div", "archive-finale-title", "//// PRIVATE CHANNEL ////"));
+
+  const story = makeElement("div");
+  story.id = "finale-output";
+  shell.appendChild(story);
+
+  const chat = makeElement("section");
+  chat.id = "finale-chat";
+  chat.className = "hidden";
+
+  const messages = makeElement("div");
+  messages.id = "finale-chat-messages";
+  chat.appendChild(messages);
+
+  const adminControls = makeElement("div");
+  adminControls.id = "finale-admin-controls";
+  adminControls.className = "hidden";
+  adminControls.appendChild(makeElement("label", "", "SPEAK AS:"));
+  const entityNameInput = makeElement("input");
+  entityNameInput.id = "finale-entity-name";
+  entityNameInput.type = "text";
+  entityNameInput.maxLength = 80;
+  entityNameInput.autocomplete = "off";
+  entityNameInput.value = currentEntityName;
+  entityNameInput.placeholder = "Enter entity name (markers allowed)...";
+  entityNameInput.setAttribute("aria-label", "Entity display name");
+  adminControls.appendChild(entityNameInput);
+  chat.appendChild(adminControls);
+
+  const form = makeElement("form");
+  form.id = "finale-chat-form";
+  const input = makeElement("input");
+  input.id = "finale-chat-input";
+  input.type = "text";
+  input.maxLength = 4000;
+  input.autocomplete = "off";
+  input.placeholder = "Transmit a message...";
+  const send = makeElement("button", "archive-ui-button", "SEND");
+  send.type = "submit";
+  send.id = "finale-chat-send";
+  form.append(input, send);
+  chat.appendChild(form);
+  shell.appendChild(chat);
+
+  const actions = makeElement("div", "archive-finale-actions");
+  const finish = makeElement("button", "archive-ui-button hidden", "END CONVERSATION");
+  finish.type = "button";
+  finish.id = "finale-finish";
+  actions.appendChild(finish);
+  const back = makeElement("button", "archive-ui-button", "RETURN TO TERMINAL");
+  back.type = "button";
+  back.id = "finale-back";
+  actions.appendChild(back);
+  shell.appendChild(actions);
+  screen.appendChild(shell);
+
+  let ending = $("ending-screen");
+  if (!ending) {
+    ending = makeElement("section");
+    ending.id = "ending-screen";
+    ending.className = "hidden";
+    const text = makeElement("div");
+    text.id = "ending-text";
+    ending.appendChild(text);
+    document.body.appendChild(ending);
+  }
+}
+
+function renderFinaleMessage(message) {
+  const id = String(message.id);
+  if (renderedFinaleMessageIds.has(id)) return;
+  renderedFinaleMessageIds.add(id);
+
+  const root = makeElement("article", "finale-message " + (message.sender_role === "entity" ? "entity-message" : "player-message"));
+  const name = makeElement("div", "finale-message-name");
+  const body = makeElement("div", "finale-message-content");
+  const time = makeElement("div", "finale-message-time", formatArchiveTimestamp(message.created_at));
+  root.append(name, body, time);
+  $("finale-chat-messages").appendChild(root);
+  renderMarkedText(name, message.sender_name, { animate: true }).catch(console.error);
+  renderMarkedText(body, message.content, { animate: true }).catch(console.error);
+  $("finale-chat-messages").scrollTop = $("finale-chat-messages").scrollHeight;
+}
+
+async function loadFinaleMessages() {
+  if (!db) return;
+  const { data, error } = await db.from("finale_messages")
+    .select("id,user_id,sender_name,sender_role,content,created_at")
+    .order("created_at", { ascending: true })
+    .limit(CONFIG.finaleHistoryLimit);
+  if (error) {
+    console.error("Could not load finale messages:", error.message);
+    printLine("FINAL CHANNEL HISTORY UNAVAILABLE.", "error");
+    return;
+  }
+  $("finale-chat-messages").replaceChildren();
+  renderedFinaleMessageIds.clear();
+  (data || []).forEach(renderFinaleMessage);
+}
+
+function startFinaleRealtime() {
+  if (!db || finaleChannel) return;
+  finaleChannel = db.channel("finale-live-chat")
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "finale_messages" }, payload => {
+      if ($("finale-screen") && !$("finale-screen").classList.contains("hidden")) renderFinaleMessage(payload.new);
+    })
+    .subscribe(status => {
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") console.error("Finale chat channel:", status);
+    });
+}
+
+function subscribeFinaleControl() {
+  if (!db || finaleControlChannel) return;
+  finaleControlChannel = db.channel("finale-control-sync")
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "finale_control", filter: "id=eq.1" }, payload => {
+      if (payload.new.status === "ending") playEndingSequence();
+    })
+    .subscribe(status => {
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") console.error("Finale control channel:", status);
+    });
+}
+
+async function startFinaleSession() {
+  if (!isAdmin() || !db) return;
+  const { error } = await db.from("finale_control").update({
+    status: "active", updated_at: new Date().toISOString()
+  }).eq("id", 1);
+  if (error) console.error("Could not activate finale session:", error.message);
+}
+
+async function openFinale() {
+  if (!db || !currentUser) {
+    printLine("FINAL CHANNEL SERVICE NOT CONFIGURED.", "error");
+    return;
+  }
+  if (finaleOpening) return;
+  finaleOpening = true;
+  endingRunning = false;
+  hide("ending-screen");
+  const endingText = $("ending-text");
+  if (endingText) {
+    endingText.classList.remove("fade-out");
+    endingText.replaceChildren();
+  }
+
+  if (isAdmin()) await startFinaleSession();
   setScreen("finale-screen");
   $("finale-output").replaceChildren();
-  FINALE_LINES.forEach((line, index) => {
-    const node = document.createElement("div");
-    node.className = "finale-line" + (index > 2 ? " distort" : "");
-    renderMarkedText(node, line, {
-    animate: true
-    });
-    $("finale-output").appendChild(node);
-  });
-  $("finale-input").focus();
+  hide("finale-chat");
+  hide("finale-finish");
+  renderedFinaleMessageIds.clear();
+
+  try {
+    // The conversation starts immediately. The story text from FINALE_LINES
+    // is deliberately held back until the admin ends the conversation.
+    show("finale-chat");
+    if (isAdmin()) {
+      show("finale-admin-controls");
+      show("finale-finish");
+    } else {
+      hide("finale-admin-controls");
+    }
+
+    await loadFinaleMessages();
+    startFinaleRealtime();
+    subscribeFinaleControl();
+    await logActivity("finale_opened", {});
+    $("finale-chat-input")?.focus();
+    finaleStarted = true;
+  } finally {
+    finaleOpening = false;
+  }
 }
 
-$("finale-form").addEventListener("submit", e => {
-  e.preventDefault();
-  const value = $("finale-input").value.trim();
-  if (!value) return;
-  const line = document.createElement("div");
-  line.className = "finale-line";
-  line.textContent = "YOU: " + value;
-  $("finale-output").appendChild(line);
-  $("finale-input").value = "";
-  const reply = document.createElement("div");
-  reply.className = "finale-line distort";
-  renderMarkedText(
-    reply,
-    "ENTITY: =red=I can hear you.=red=",
-    { animate: true }
-  );  
-  $("finale-output").appendChild(reply);
-});
+async function sendFinaleMessage(event) {
+  event.preventDefault();
+  if (!db || !currentUser) return;
+  const input = $("finale-chat-input");
+  const sendButton = $("finale-chat-send");
+  const content = input?.value.trim() || "";
+  if (!content) return;
 
-$("finale-back").addEventListener("click", () => {
-  setScreen("terminal-screen");
-  $("command-input").focus();
-});
+  const entityMode = isAdmin();
+  let senderName = currentNickname;
+  if (entityMode) {
+    const nameInput = $("finale-entity-name");
+    senderName = (nameInput?.value || "ENTITY").trim().slice(0, 80) || "ENTITY";
+    currentEntityName = senderName;
+  }
+  const row = {
+    user_id: currentUser.id,
+    sender_name: senderName,
+    sender_role: entityMode ? "entity" : "player",
+    content
+  };
 
+  if (sendButton) sendButton.disabled = true;
+  try {
+    const { error } = await db.from("finale_messages").insert(row);
+    if (error) {
+      console.error("Finale message send failed:", error);
+      printLine("MESSAGE TRANSMISSION FAILED: " + error.message, "error");
+      return;
+    }
+    input.value = "";
+    await logActivity("finale_message", { sender: senderName, content });
+  } finally {
+    if (sendButton) sendButton.disabled = false;
+  }
+}
 
-function formatMessageDate(post) {
-  return new Date(
-    post.archive_created_at || post.created_at
-  ).toLocaleString("en-GB", {
-    timeZone: "UTC",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false
+/* ============================= ENDING ==================================== */
+async function playEndingSequence() {
+  if (endingRunning) return;
+  endingRunning = true;
+
+  ["login-screen", "terminal-screen", "forum-screen", "finale-screen"].forEach(hide);
+  const screen = $("ending-screen");
+  const text = $("ending-text");
+  if (!screen || !text) {
+    console.error("Ending UI is missing.");
+    endingRunning = false;
+    return;
+  }
+
+  screen.classList.remove("hidden");
+  screen.style.background = "#000";
+  text.classList.remove("fade-out");
+  text.replaceChildren();
+
+  const lines = ENDING_LINES.filter(line => String(line).trim().length > 0);
+  for (let index = 0; index < lines.length; index++) {
+    text.replaceChildren();
+    await renderMarkedText(text, lines[index], { animate: true });
+    if (index < lines.length - 1) {
+      await sleep(CONFIG.endingLineDuration);
+    }
+  }
+
+  // Last sentence remains visible while fading for the full 20 seconds.
+  text.classList.add("fade-out");
+  await sleep(CONFIG.endingFinalFadeDuration);
+  text.replaceChildren();
+  screen.style.background = "#000";
+  screen.classList.add("power-off");
+  await logActivity("ending_power_off", {});
+  // The page stays black until refresh. After refresh, login is available again.
+}
+
+async function finishFinale() {
+  if (!isAdmin() || !db || endingRunning) return;
+  const button = $("finale-finish");
+  if (button) button.disabled = true;
+  const { error } = await db.from("finale_control").update({
+    status: "ending", updated_at: new Date().toISOString()
+  }).eq("id", 1);
+
+  if (error) {
+    console.error("Could not end finale:", error.message);
+    printLine("FAILED TO TERMINATE CONNECTION: " + error.message, "error");
+    if (button) button.disabled = false;
+    return;
+  }
+  await logActivity("finale_ended", {});
+  // Start locally immediately; Realtime starts it on the player's browser.
+  playEndingSequence();
+}
+
+/* ============================== INITIALIZE =============================== */
+function validateFileConfiguration() {
+  Object.entries(FILES).forEach(([name, file]) => {
+    if (file.visible === false && !file.secret) {
+      console.warn(`Archive file ${name} is hidden but has no secret key; it cannot be discovered with DECRYPT.`);
+    }
+    if (!Array.isArray(file.content)) {
+      console.error(`Archive file ${name} has no content array.`);
+    }
   });
+}
+
+function initArchiveTerminal() {
+  injectArchiveStyles();
+  ensureFinaleUI();
+  validateFileConfiguration();
+
+  if (!$("login-screen")) {
+    console.error("Archive Terminal: missing base HTML element #login-screen.");
+  }
+
+  $("login-button")?.addEventListener("click", login);
+  $("access-key")?.addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      login();
+    }
+  });
+
+  $("command-form")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (commandBusy) return;
+    const input = $("command-input");
+    const value = input?.value || "";
+    if (input) input.value = "";
+    commandBusy = true;
+    if (input) input.disabled = true;
+    try {
+      await runCommand(value);
+    } catch (error) {
+      console.error("Command failed:", error);
+      printLine("COMMAND EXECUTION ERROR.", "error");
+    } finally {
+      commandBusy = false;
+      if (input) {
+        input.disabled = false;
+        input.focus();
+      }
+    }
+  });
+
+  $("forum-close")?.addEventListener("click", () => {
+    setScreen("terminal-screen");
+    $("command-input")?.focus();
+  });
+  $("forum-send")?.addEventListener("click", sendForumPost);
+  $("forum-input")?.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      sendForumPost();
+    }
+  });
+
+  $("finale-chat-form")?.addEventListener("submit", sendFinaleMessage);
+  $("finale-entity-name")?.addEventListener("input", event => {
+    currentEntityName = event.target.value.slice(0, 80);
+  });
+  $("finale-finish")?.addEventListener("click", finishFinale);
+  $("finale-back")?.addEventListener("click", () => {
+    setScreen("terminal-screen");
+    $("command-input")?.focus();
+  });
+
+  if (!db) {
+    console.warn("Supabase is not ready. Check the Supabase script tag and CONFIG values.");
+  }
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initArchiveTerminal, { once: true });
+} else {
+  initArchiveTerminal();
 }
